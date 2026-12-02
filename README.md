@@ -1,0 +1,84 @@
+# BabelDOC + Ollama 本機 PDF 翻譯
+
+這是由 [CoffeeShark13](https://github.com/CoffeeShark13) 發起的獨立 Windows 整合專案，以 [funstory-ai/BabelDOC](https://github.com/funstory-ai/BabelDOC) 0.8.1 作為 PDF 處理與排版引擎，透過 [Ollama](https://ollama.com/) 執行 [Google DeepMind 的 Gemma 4](https://deepmind.google/models/gemma/) 等本機模型來翻譯文字。
+
+本專案提供繁體中文網頁介面、Windows 安裝與啟動腳本，以及本機模型的選擇與翻譯設定。預設選擇 `gemma4:12b-pdf64k`，共用已下載的 Gemma 4 12B 權重。
+
+## Windows 首次安裝
+
+1. 從 GitHub 選 **Code → Download ZIP**，解壓縮後打開含有 `setup.ps1` 的資料夾。
+2. 安裝 [Python 3.12（64 位元）](https://www.python.org/downloads/windows/) 和 [Ollama for Windows](https://ollama.com/download/windows)。安裝 Python 時勾選 **Add python.exe to PATH**，再開啟新的 PowerShell 視窗。
+3. 在專案資料夾開啟 PowerShell，執行以下指令：
+
+   ```powershell
+   python --version
+   powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\setup.ps1
+   ollama pull gemma4:12b
+   ```
+
+   安裝腳本會在資料夾內建立 `.venv` 並安裝依賴。若 Windows 將下載的腳本標記為網際網路檔案，確認來源後，可在 `setup.ps1` 的檔案內容中按「解除封鎖」，再執行上面的指令。第一次安裝和取得模型、字型等資源時需要網路。
+4. 雙擊 `start.cmd` 開啟網頁。先選模型並按「測試模型」，再用一份 PDF 試翻第 1 頁。Gemma 4 12B 模型檔約 8 GB，裝置的執行記憶體需求會隨上下文長度而變；也可以選擇已下載的其他本機模型。
+
+## 開啟與關閉
+
+1. 雙擊此資料夾的 **start.cmd**，會啟動本機服務並開啟瀏覽器。
+2. 開啟 **http://127.0.0.1:7860**。
+3. 選擇本機模型，可先按「測試模型」。
+4. 上傳 PDF、選擇語言，初次建議只翻 `1-3` 頁。
+5. 選擇左右並排或交替頁面，按「開始翻譯」。
+6. 完成後可預覽、下載譯文與雙語對照 PDF。
+
+雙擊 **stop.cmd** 可停止此 GUI 和仍在執行的翻譯程序，不會停止你原本的 Ollama。關閉瀏覽器分頁不會停止服務。沒有設定開機自動啟動。
+
+## 本機連線與資料
+
+- GUI 固定監聽 `127.0.0.1:7860`，沒有公開分享或自動建立 tunnel 的功能。
+- 翻譯端點固定為 `http://127.0.0.1:11434/v1`。啟動器會檢查 Ollama 是否只監聽本機；不會修改系統環境變數或防火牆。
+- 僅列出已下載的本機模型，排除雲端模型別名。若需要啟動 Ollama，啟動器只對新啟動的程序設定 `OLLAMA_NO_CLOUD=1`。
+- 對 API 請求檢查本機來源、Host 及隨機 token，不開放 CORS。這不是多人伺服器，也不是對同一台電腦上其他程式的完整隔離。
+- 原始 PDF、譯文、工作檔與執行記錄保存在 `runtime/jobs/<工作編號>/`，不自動刪除。
+- BabelDOC 模型、字型、字元資料與翻譯快取保存在 `runtime/home/.cache/babeldoc/`。首次處理缺少的資源時會連外下載，不能宣稱從安裝開始就完全離線。
+- Ollama 的大型模型保存在你既有的 Ollama 模型目錄；本專案不複製或移動原本模型。
+- 啟動器在已有 `gemma4:12b` 時建立獨立的 `gemma4:12b-pdf64k` 設定，使用 65,536-token 上下文及 50,000-token 生成上限，不修改原本 `gemma4:12b`。設定檔是 `modelfiles/gemma4-pdf64k.Modelfile`，不重複下載模型權重。
+- 網頁不使用 CDN、外部字型或第三方分析工具。
+
+## 翻譯選項與限制
+
+- 最多上傳 100 MB，一次執行一份 PDF，使用單一翻譯 worker，降低 GPU 記憶體競爭。
+- 預設英文翻成繁體中文，可切換其他語言。
+- 頁碼可留白，或輸入 `1-3`、`1,3,5-8`。指定頁碼時輸出只包含所選頁面。
+- 每次輸出一份譯文 PDF，以及一份雙語 PDF。左右並排是整頁並排，交替模式是原文頁與譯文頁交替，並非逐段穿插。
+- 自動術語擷取預設關閉，避免額外模型請求。翻譯快取開啟。重要文件應對照原文確認。
+- 推理模式可選擇關閉或使用模型預設值。預設關閉時傳入 `--openai-reasoning none`，避免思考內容用完輸出上限而回傳空譯文。推理與輸出上限都會區分快取，避免沿用其他設定的結果。開啟推理並不保證翻譯更準，仍需對照原文。
+- 同一論文段落、64K 上下文、50,000-token 生成上限、temperature=0 的本機比較中：關閉推理在 277 個生成 tokens 內完成中文並保留全部引用標記；使用 Gemma 4 預設推理則用完 50,000 個生成 tokens，`finish_reason=length`，正式譯文仍為空。因此保留關閉推理作為目前可正常輸出譯文的預設。這是特定模型與設定的觀察，不能推論所有推理模型都如此。
+- GUI 可設定每次回覆的輸出上限：2,048、4,096、8,192、10,000、16,384 或 50,000（預設）tokens。這是生成上限，不會強迫每次生成到該長度；翻譯專用模型配合 64K 上下文，其他模型依各自設定。較長的生成可能增加時間與記憶體使用。`output_budget.py` 在 worker 內轉接 SDK 呼叫，不修改安裝的上游套件；上限加入快取參數，避免沿用其他上限的結果。
+- 輸出後檢查 BabelDOC 段落追蹤記錄；若較長英文段落的譯文為空，GUI 會標示「疑似漏翻」。這是空譯文檢查，不保證所有語意、引用、圖片及表格文字均完整翻譯。
+- BabelDOC 的版面模型使用 ONNX Runtime；Ollama 負責語言模型推論。排版品質依 PDF 而異。
+- 掃描文件依 BabelDOC 的 OCR 偵測能力處理；純圖片且沒有可用文字層的 PDF 可能需要先 OCR，不保證所有掃描 PDF 都能翻譯。
+- 密碼保護文件需先解除密碼。未知來源的 PDF 仍應審慎處理；沒有為 PDF 解析建立 OS 沙箱。
+
+## 安裝與版本
+
+`setup.ps1` 以獨立的 `.venv` 安裝套件。主要套件固定於 `requirements.txt`，完整環境版本記錄於 `requirements.lock.txt`。Windows 安裝以 Python 3.12 驗證。
+
+安裝使用官方 PyPI Windows wheel（含 Rust 擴充）。`worker.py` 轉接 BabelDOC CLI 和進度事件。升級 BabelDOC 前需重新測試此轉接。
+
+若 ONNX Runtime 無法載入，可執行 `.venv\Scripts\python.exe worker.py --check-runtime` 檢查。部分 Anaconda 環境內附較舊的 MSVC C++ runtime，因此翻譯子程序會預先載入 Windows System32 中的 runtime。ONNX Runtime 固定於已測試的 1.23.2。
+
+## 故障排除
+
+- **無法連線 Ollama**：先開啟 Ollama，再於網頁按「重新連線」。
+- **沒有 Gemma 4 12B**：於 Ollama 執行 `ollama pull gemma4:12b`。
+- **啟動失敗**：查看 `logs/gui.log`、`logs/launcher-error.log`；7860 可能被其他程式使用。
+- **翻譯失敗**：展開網頁的「執行記錄」，或查看對應工作資料夾的 `translation.log`。先測試 1 頁、確認模型可用。
+- **中斷**：網頁重新整理不會中斷翻譯。停止 GUI 或關機會中斷；重新啟動後可查看歷史記錄並重新上傳。
+- **看到舊的「已完成」**：工作區顯示的是所選工作，與左側新工作設定分開。頁面每 10 秒同步工作清單；若查看歷史結果時另有翻譯正在執行，會顯示提示和「查看進行中的翻譯」按鈕。工作資訊列會標示本次頁碼、原始輸出上限、推理模式與建立時間。
+- **預覽沒有顯示**：預覽由本機將輸出 PDF 逐頁轉成圖片，可切換頁面；如載入失敗，使用下載按鈕以本機閱讀器開啟。
+
+## 授權與上游
+
+本 GUI 以 [AGPL 3.0](LICENSE) 發布。開發協助、上游作者、相依套件與授權資訊見 [專案署名與第三方元件](CREDITS.md)。
+
+- [BabelDOC 上游原始碼與授權](https://github.com/funstory-ai/BabelDOC)
+- [Ollama 上游原始碼與授權](https://github.com/ollama/ollama)
+- [Gemma 4 12B 模型資訊](https://ollama.com/library/gemma4:12b)

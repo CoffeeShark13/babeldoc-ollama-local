@@ -1,0 +1,10 @@
+.venv/
+runtime/
+logs/
+vendor/
+__pycache__/
+*.pyc
+*.pdf
+*.zip
+.env
+.env.*
