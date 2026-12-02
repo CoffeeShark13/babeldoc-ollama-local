@@ -2,7 +2,7 @@
 
 這是由 [CoffeeShark13](https://github.com/CoffeeShark13) 發起的獨立 Windows 整合專案，以 [funstory-ai/BabelDOC](https://github.com/funstory-ai/BabelDOC) 0.8.1 作為 PDF 處理與排版引擎，透過 [Ollama](https://ollama.com/) 執行 [Google DeepMind 的 Gemma 4](https://deepmind.google/models/gemma/) 等本機模型來翻譯文字。
 
-本專案提供繁體中文網頁介面、Windows 安裝與啟動腳本，以及本機模型的選擇與翻譯設定。預設選擇 `gemma4:12b-pdf64k`，共用已下載的 Gemma 4 12B 權重。
+本專案提供繁體中文網頁介面、Windows 安裝與啟動腳本，以及本機模型的選擇與翻譯設定。首次安裝可以先試 `gemma4:e2b-it-qat`。已下載 Gemma 4 12B 的使用者也可以選擇 64K 翻譯專用設定。
 
 ## Windows 首次安裝
 
@@ -13,11 +13,11 @@
    ```powershell
    python --version
    powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\setup.ps1
-   ollama pull gemma4:12b
+   ollama run gemma4:e2b-it-qat
    ```
 
    安裝腳本會在資料夾內建立 `.venv` 並安裝依賴。若 Windows 將下載的腳本標記為網際網路檔案，確認來源後，可在 `setup.ps1` 的檔案內容中按「解除封鎖」，再執行上面的指令。第一次安裝和取得模型、字型等資源時需要網路。
-4. 雙擊 `start.cmd` 開啟網頁。先選模型並按「測試模型」，再用一份 PDF 試翻第 1 頁。Gemma 4 12B 模型檔約 8 GB，裝置的執行記憶體需求會隨上下文長度而變；也可以選擇已下載的其他本機模型。
+4. 模型下載完成、看到 Ollama 的 `>>>` 提示後，輸入 `/bye` 離開互動對話。雙擊 `start.cmd` 開啟網頁，選擇 `gemma4:e2b-it-qat` 並按「測試模型」，再用一份 PDF 試翻第 1 頁。也可以選擇已下載的其他本機模型。
 
 ## 開啟與關閉
 
@@ -73,8 +73,9 @@
 ## 故障排除
 
 - **無法連線 Ollama**：先開啟 Ollama，再於網頁按「重新連線」。
-- **沒有 Gemma 4 12B**：於 Ollama 執行 `ollama pull gemma4:12b`。
-- **啟動失敗**：查看 `logs/gui.log`、`logs/launcher-error.log`；7860 可能被其他程式使用。
+- **清單沒有 `gemma4:e2b-it-qat`**：執行 `ollama run gemma4:e2b-it-qat`。下載完成後輸入 `/bye`，回到網頁按「重新連線」。
+- **啟動失敗**：先看啟動視窗顯示的錯誤。可在專案資料夾以 PowerShell 執行 `Get-Content -LiteralPath .\logs\gui.log -Tail 30` 查看詳細訊息。若錯誤寫明 7860 被占用，可用 `netstat -ano -p tcp | Select-String ':7860\s'` 查詢占用的 PID。
+- **Windows 顯示「應用程式控制原則已封鎖此檔案」**：若載入 `_mupdf` 時出現此訊息，Windows 已擋住 PyMuPDF 的原生元件，BabelDOC 也需要這個元件。在受學校或公司管理的電腦，請將錯誤交給 IT 檢查 `CodeIntegrity → Operational` 的事件 3077，確認可用的安裝方式。若是個人電腦的 Smart App Control 封鎖，目前這份安裝包可能無法在該原則下執行。更換 Ollama 模型或解除 ZIP 的下載標記無法處理這類封鎖。[Microsoft 應用程式控制事件說明](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/operations/event-id-explanations)
 - **翻譯失敗**：展開網頁的「執行記錄」，或查看對應工作資料夾的 `translation.log`。先測試 1 頁、確認模型可用。
 - **中斷**：網頁重新整理不會中斷翻譯。停止 GUI 或關機會中斷；重新啟動後可查看歷史記錄並重新上傳。
 - **看到舊的「已完成」**：工作區顯示的是所選工作，與左側新工作設定分開。頁面每 10 秒同步工作清單；若查看歷史結果時另有翻譯正在執行，會顯示提示和「查看進行中的翻譯」按鈕。工作資訊列會標示本次頁碼、原始輸出上限、推理模式與建立時間。
@@ -86,4 +87,5 @@
 
 - [BabelDOC 上游原始碼與授權](https://github.com/funstory-ai/BabelDOC)
 - [Ollama 上游原始碼與授權](https://github.com/ollama/ollama)
+- [Gemma 4 E2B IT QAT 模型資訊](https://ollama.com/library/gemma4:e2b-it-qat)
 - [Gemma 4 12B 模型資訊](https://ollama.com/library/gemma4:12b)

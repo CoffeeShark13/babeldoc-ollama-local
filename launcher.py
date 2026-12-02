@@ -90,6 +90,17 @@ def ensure_translation_profile():
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
+def gui_exit_message(log_path, log_start, exit_code):
+    heading = f"BabelDOC Local could not start or exited unexpectedly (exit code {exit_code})."
+    with log_path.open("rb") as log:
+        end = log.seek(0, os.SEEK_END)
+        log.seek(max(min(log_start, end), end - 8192))
+        recent = log.read().decode("utf-8", errors="replace").strip().splitlines()[-12:]
+    if recent:
+        return "\n".join([heading, *recent, f"Full log: {log_path}"])
+    return f"{heading}\nNo Python output was logged. Re-run setup.ps1 and check Windows Security if the process was blocked."
+
+
 def start(show_browser=True):
     if gui_ready():
         verify_ollama_loopback()
@@ -115,23 +126,27 @@ def start(show_browser=True):
         ensure_translation_profile()
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
-        with (LOGS / "gui.log").open("a", encoding="utf-8") as output:
+        log_path = LOGS / "gui.log"
+        with log_path.open("ab") as output:
+            log_start = output.tell()
             process = subprocess.Popen([sys.executable, str(ROOT / "app.py")], cwd=ROOT,
                                        env=env, stdout=output, stderr=output,
                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         for _ in range(80):
             if gui_ready():
                 break
-            if process.poll() is not None:
-                raise RuntimeError("The GUI could not start. Check logs/gui.log (port 7860 may be occupied).")
+            exit_code = process.poll()
+            if exit_code is not None:
+                raise RuntimeError(gui_exit_message(log_path, log_start, exit_code))
             time.sleep(0.25)
         else:
             raise RuntimeError("The GUI did not respond. Check logs/gui.log.")
         if show_browser:
             open_browser()
         print(URL, flush=True)
-        if process.wait() != 0:
-            raise RuntimeError("The GUI exited unexpectedly. Check logs/gui.log.")
+        exit_code = process.wait()
+        if exit_code:
+            raise RuntimeError(gui_exit_message(log_path, log_start, exit_code))
 
 
 def stop():
