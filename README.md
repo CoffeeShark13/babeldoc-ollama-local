@@ -6,7 +6,7 @@
 
 ## Windows 首次安裝
 
-1. 從 GitHub 選 **Code → Download ZIP**，解壓縮後打開含有 `setup.ps1` 的資料夾。
+1. 從 GitHub 選 **Code → Download ZIP**。確認來源後，如果 ZIP 檔的 **內容** 有 **解除封鎖** 選項，可以先套用一次，再解壓縮。打開含有 `setup.ps1` 的資料夾。
 2. 安裝 [Python 3.12（64 位元）](https://www.python.org/downloads/windows/) 和 [Ollama for Windows](https://ollama.com/download/windows)。安裝 Python 時勾選 **Add python.exe to PATH**，再開啟新的 PowerShell 視窗。
 3. 在專案資料夾開啟 PowerShell，執行以下指令：
 
@@ -28,7 +28,12 @@
 5. 選擇左右並排或交替頁面，按「開始翻譯」。
 6. 完成後可預覽、下載譯文與雙語對照 PDF。
 
-雙擊 **stop.cmd** 可停止此 GUI 和仍在執行的翻譯程序，不會停止你原本的 Ollama。關閉瀏覽器分頁不會停止服務。沒有設定開機自動啟動。
+使用期間請保留 `start.cmd` 開啟的命令視窗。**關閉該視窗、在視窗內按 Ctrl+C，或雙擊 `stop.cmd`**，都會結束本次啟動的網頁服務、翻譯和由本工具代開的 Ollama。若開啟工具前 Ollama 已在執行，會繼續運作。瀏覽器分頁可以隨時關閉或重新整理。此工具沒有設定開機自動啟動。
+
+## 移除
+
+1. 先下載想保留的譯文，關閉 `start.cmd` 的命令視窗。如果是沒有保留命令視窗的舊版，先執行舊資料夾裡的 `stop.cmd`；如當時是由工具代開 Ollama 且日誌仍被占用，再結束該 Ollama 程序。
+2. 等視窗關閉後，從檔案總管刪除這份專案資料夾。`.venv`、`logs` 和 `runtime` 都在資料夾內；刪除也會移除本工具保存的翻譯歷史及快取。系統的 Python、另行安裝的 Ollama 和它已下載的模型保存在各自的位置。
 
 ## 本機連線與資料
 

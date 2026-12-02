@@ -1,5 +1,6 @@
 """Start and stop this project's local server without changing system settings."""
 import json
+import msvcrt
 import os
 from pathlib import Path
 import shutil
@@ -7,10 +8,10 @@ import subprocess
 import sys
 import time
 import urllib.request
-import webbrowser
 
 import psutil
 from model_profile import SOURCE_MODEL, TRANSLATION_MODEL
+from windows_job import protect_launcher_process_tree
 
 ROOT = Path(__file__).resolve().parent
 LOGS = ROOT / "logs"
@@ -31,11 +32,17 @@ def gui_ready():
         return False
 
 
-def notify(message):
-    print(message)
-    if sys.executable.lower().endswith("pythonw.exe"):
-        import ctypes
-        ctypes.windll.user32.MessageBoxW(0, message, "BabelDOC Local", 0x10)
+def open_browser():
+    try:
+        subprocess.run(
+            [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", "start", "", URL],
+            cwd=os.environ.get("SystemRoot", r"C:\Windows"),
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.CREATE_NO_WINDOW,
+            check=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        print(f"Open {URL} in your browser.", flush=True)
 
 
 def verify_ollama_loopback():
@@ -52,7 +59,9 @@ def ensure_ollama():
         return
     except Exception:
         pass
-    executable = shutil.which("ollama") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe")
+    executable = shutil.which("ollama") or Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
+    if not Path(executable).is_file():
+        raise RuntimeError("Ollama is not installed. Install Ollama for Windows, then try again.")
     env = os.environ.copy()
     env.update(OLLAMA_HOST="127.0.0.1:11434", OLLAMA_NO_CLOUD="1")
     with (LOGS / "ollama-launcher.log").open("a", encoding="utf-8") as output:
@@ -81,21 +90,35 @@ def ensure_translation_profile():
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def start(open_browser=True):
+def start(show_browser=True):
+    if gui_ready():
+        verify_ollama_loopback()
+        if show_browser:
+            open_browser()
+        print(f"BabelDOC Local is already running at {URL}. Use its original window to stop it.", flush=True)
+        return
     LOGS.mkdir(exist_ok=True)
     STATE.parent.mkdir(exist_ok=True)
-    ensure_ollama()
-    ensure_translation_profile()
-    if not gui_ready():
-        python = ROOT / ".venv" / "Scripts" / "python.exe"
+    with STATE.with_suffix(".lock").open("a+b") as lock:
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            raise RuntimeError("BabelDOC Local is already starting. Use the original window.") from exc
+        protect_launcher_process_tree()
+        owner = psutil.Process()
+        state = {"pid": owner.pid, "created": owner.create_time(), "root": str(ROOT), "managed": True}
+        pending = STATE.with_suffix(".tmp")
+        pending.write_text(json.dumps(state), encoding="utf-8")
+        pending.replace(STATE)
+        print("Keep this window open. Close it or press Ctrl+C to stop BabelDOC Local.", flush=True)
+        ensure_ollama()
+        ensure_translation_profile()
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         with (LOGS / "gui.log").open("a", encoding="utf-8") as output:
-            process = subprocess.Popen([str(python), str(ROOT / "app.py")], cwd=ROOT,
+            process = subprocess.Popen([sys.executable, str(ROOT / "app.py")], cwd=ROOT,
                                        env=env, stdout=output, stderr=output,
                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        state = {"pid": process.pid, "created": psutil.Process(process.pid).create_time(), "root": str(ROOT)}
-        STATE.write_text(json.dumps(state), encoding="utf-8")
         for _ in range(80):
             if gui_ready():
                 break
@@ -103,11 +126,12 @@ def start(open_browser=True):
                 raise RuntimeError("The GUI could not start. Check logs/gui.log (port 7860 may be occupied).")
             time.sleep(0.25)
         else:
-            process.terminate()
             raise RuntimeError("The GUI did not respond. Check logs/gui.log.")
-    if open_browser:
-        webbrowser.open(URL)
-    print(URL)
+        if show_browser:
+            open_browser()
+        print(URL, flush=True)
+        if process.wait() != 0:
+            raise RuntimeError("The GUI exited unexpectedly. Check logs/gui.log.")
 
 
 def stop():
@@ -118,22 +142,27 @@ def stop():
     try:
         process = psutil.Process(state["pid"])
         command = process.cmdline()
+        entry = "launcher.py" if state.get("managed") else "app.py"
+        cwd = Path(process.cwd())
         if (abs(process.create_time() - state["created"]) > 0.1
-                or str(ROOT / "app.py") not in command or state["root"] != str(ROOT)):
+                or not any(Path(arg).name == entry and (cwd / arg).resolve() == ROOT / entry for arg in command[1:])
+                or state["root"] != str(ROOT)):
             raise RuntimeError("Process identity changed; refusing to stop an unrelated process.")
-        # Only this GUI and its worker descendants. Never stop an existing Ollama instance.
         children = process.children(recursive=True)
-        for child in reversed(children):
-            try:
-                child.terminate()
-            except psutil.NoSuchProcess:
-                pass
+        # Older releases recorded the GUI PID without a Windows Job Object.
+        if not state.get("managed"):
+            for child in reversed(children):
+                try:
+                    child.terminate()
+                except psutil.NoSuchProcess:
+                    pass
         process.terminate()
-        psutil.wait_procs([process, *children], timeout=5)
+        _, alive = psutil.wait_procs([process, *children], timeout=10)
+        if alive:
+            raise RuntimeError("Some BabelDOC processes are still exiting. Try again before deleting files.")
     except psutil.NoSuchProcess:
         pass
-    STATE.unlink(missing_ok=True)
-    print("GUI stopped. Ollama was not stopped.")
+    print("BabelDOC Local stopped. Any Ollama instance running before launch was left alone.")
 
 
 if __name__ == "__main__":
@@ -141,9 +170,11 @@ if __name__ == "__main__":
         if "--stop" in sys.argv:
             stop()
         else:
-            start(open_browser="--no-browser" not in sys.argv)
+            start(show_browser="--no-browser" not in sys.argv)
+    except KeyboardInterrupt:
+        pass
     except Exception as error:
         LOGS.mkdir(exist_ok=True)
         (LOGS / "launcher-error.log").write_text(str(error), encoding="utf-8")
-        notify(str(error))
+        print(str(error), file=sys.stderr)
         sys.exit(1)
