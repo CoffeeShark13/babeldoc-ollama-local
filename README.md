@@ -76,6 +76,7 @@
 - **清單沒有 `gemma4:e2b-it-qat`**：執行 `ollama run gemma4:e2b-it-qat`。下載完成後輸入 `/bye`，回到網頁按「重新連線」。
 - **啟動失敗**：先看啟動視窗顯示的錯誤。可在專案資料夾以 PowerShell 執行 `Get-Content -LiteralPath .\logs\gui.log -Tail 30` 查看詳細訊息。若錯誤寫明 7860 被占用，可用 `netstat -ano -p tcp | Select-String ':7860\s'` 查詢占用的 PID。
 - **Windows 顯示「應用程式控制原則已封鎖此檔案」**：若載入 `_mupdf` 時出現此訊息，Windows 已擋住 PyMuPDF 的原生元件，BabelDOC 也需要這個元件。在受學校或公司管理的電腦，請將錯誤交給 IT 檢查 `CodeIntegrity → Operational` 的事件 3077，確認可用的安裝方式。若是個人電腦的 Smart App Control 封鎖，目前這份安裝包可能無法在該原則下執行。更換 Ollama 模型或解除 ZIP 的下載標記無法處理這類封鎖。[Microsoft 應用程式控制事件說明](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/operations/event-id-explanations)
+- **Windows 封鎖 `chardet` 的 `magic` 模組**：請使用新版 `setup.ps1` 安裝。新版使用上游提供的 [chardet 7.7.0 純 Python 套件](https://pypi.org/project/chardet/7.7.0/#files)，並在安裝時檢查 BabelDOC 翻譯程序能否載入。
 - **翻譯失敗**：展開網頁的「執行記錄」，或查看對應工作資料夾的 `translation.log`。先測試 1 頁、確認模型可用。
 - **中斷**：網頁重新整理不會中斷翻譯。停止 GUI 或關機會中斷；重新啟動後可查看歷史記錄並重新上傳。
 - **看到舊的「已完成」**：工作區顯示的是所選工作，與左側新工作設定分開。頁面每 10 秒同步工作清單；若查看歷史結果時另有翻譯正在執行，會顯示提示和「查看進行中的翻譯」按鈕。工作資訊列會標示本次頁碼、原始輸出上限、推理模式與建立時間。

@@ -4,7 +4,8 @@ BabelDOC==0.8.1
 blinker==1.9.0
 certifi==2026.11.20
 cffi==2.1.1
-chardet==7.7.0
+# Use the upstream pure-Python wheel to avoid optional Windows native modules.
+chardet @ https://files.pythonhosted.org/packages/cc/75/88a3eb36264375ff951bd2f9397c409727ab6aa6a18e1bd933851571d421/chardet-7.7.0-py3-none-any.whl#sha256=11cf9b719ea3675a2a7d8a3071bbe4d7ea24b26bfe39a51588d515ddd05cacad
 charset-normalizer==3.5.3
 click==8.5.1
 cloudpickle==3.1.3

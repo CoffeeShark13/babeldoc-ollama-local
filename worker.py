@@ -30,6 +30,8 @@ def main():
     if sys.argv[1:] == ["--check-runtime"]:
         import onnxruntime
         print("ONNX Runtime", onnxruntime.__version__, "loaded successfully", flush=True)
+        import babeldoc.main
+        print("BabelDOC translation worker loaded successfully", flush=True)
         return
     from output_budget import DEFAULT_OUTPUT_LIMIT, OUTPUT_LIMITS, install_output_budget
     parser = argparse.ArgumentParser(add_help=False)
