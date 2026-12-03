@@ -185,6 +185,21 @@ class LocalGuiTests(unittest.TestCase):
         self.assertFalse(response.json["model_unloaded"])
         self.assertIn("模型卸載未完成", response.json["message"])
 
+    def test_late_worker_progress_does_not_overwrite_stopped_status(self):
+        job = self.submit().json
+        process = Mock()
+        process.wait.return_value = -15
+        def late_progress():
+            gui.JOBS[job["id"]].update(status="cancelled", stage="已停止", message="已停止翻譯並卸載模型。")
+            yield '@@progress {"stage":"Translate Paragraphs","overall_progress":99}\n'
+        process.stdout = late_progress()
+        with patch.object(gui.subprocess, "Popen", return_value=process):
+            gui.run_job(job["id"])
+        saved = gui.JOBS[job["id"]]
+        self.assertEqual(saved["status"], "cancelled")
+        self.assertEqual(saved["stage"], "已停止")
+        self.assertEqual(saved["message"], "已停止翻譯並卸載模型。")
+
     def test_history_pages_include_records_beyond_the_legacy_limit(self):
         for number in range(43):
             job_id = f"{number:032x}"

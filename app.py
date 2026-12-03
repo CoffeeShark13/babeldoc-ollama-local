@@ -401,6 +401,8 @@ def run_job(job_id):
                 logfile.flush()
                 with LOCK:
                     if line.startswith("@@progress "):
+                        if job["status"] == "cancelled":
+                            continue
                         try:
                             event = json.loads(line[11:])
                             job["stage"] = event.get("stage", job["stage"])
