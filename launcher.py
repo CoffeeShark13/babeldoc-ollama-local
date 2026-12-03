@@ -10,7 +10,7 @@ import time
 import urllib.request
 
 import psutil
-from app_paths import INSTALLED, LOGS, ROOT, RUNTIME, OLLAMA_URL, OLLAMA_PORT, ollama_environment
+from app_paths import PRIVATE_OLLAMA, OLLAMA_EXECUTABLE, LOGS, ROOT, RUNTIME, OLLAMA_URL, OLLAMA_PORT, ollama_environment
 from model_profile import SOURCE_MODEL, TRANSLATION_MODEL
 from windows_job import protect_launcher_process_tree
 
@@ -49,7 +49,7 @@ def verify_ollama_loopback():
         if item.status == "LISTEN" and item.laddr.port == OLLAMA_PORT:
             if item.laddr.ip not in {"127.0.0.1", "::1"}:
                 raise RuntimeError(f"Ollama is listening on external interfaces. Set OLLAMA_HOST=127.0.0.1:{OLLAMA_PORT} and restart Ollama first.")
-            if INSTALLED:
+            if PRIVATE_OLLAMA:
                 if not item.pid or Path(psutil.Process(item.pid).exe()).resolve() != (ROOT / "ollama" / "ollama.exe").resolve():
                     raise RuntimeError(f"Port {OLLAMA_PORT} is occupied by another application. Close it before starting BabelDOC Local.")
 
@@ -79,8 +79,10 @@ def ensure_ollama():
 
 
 def ollama_executable():
-    if INSTALLED:
+    if PRIVATE_OLLAMA:
         return ROOT / "ollama" / "ollama.exe"
+    if OLLAMA_EXECUTABLE:
+        return Path(OLLAMA_EXECUTABLE)
     return shutil.which("ollama") or Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
 
 

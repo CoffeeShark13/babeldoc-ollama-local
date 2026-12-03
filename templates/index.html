@@ -31,6 +31,13 @@
           <div class="model-row"><select id="model" name="model" required aria-label="翻譯模型"><option value="">載入本機模型中…</option></select><button class="icon-button" type="button" id="refresh-models" title="重新連線" aria-label="重新連線">↻</button></div>
           <div class="test-row"><span class="hint">模型在你的電腦上執行</span><button class="text-button" id="test-model" type="button">測試模型</button></div>
           <p class="test-result" id="test-result" hidden role="status"></p>
+          <details class="ollama-location">
+            <summary>Ollama 連線與位置</summary>
+            <p class="hint">{{ '本工具專屬 Ollama' if ollama_details.mode == 'private' else '共用主機 Ollama' }} · {{ ollama_details.endpoint }}</p>
+            <p class="hint">執行檔<br>{{ ollama_details.executable or '從主機 PATH 偵測' }}</p>
+            <p class="hint">模型目錄（依環境設定）<br>{{ ollama_details.models }}</p>
+            {% if ollama_details.mode == 'shared' %}<p class="hint">若服務啟動後才變更 OLLAMA_MODELS，請重新啟動 Ollama，讓新設定生效。</p>{% endif %}
+          </details>
           <label class="field" for="max-output-tokens">每次回覆的輸出上限</label>
           <select name="max_output_tokens" id="max-output-tokens"><option value="2048">2,048 tokens</option><option value="4096">4,096 tokens</option><option value="8192">8,192 tokens</option><option value="10000">10,000 tokens</option><option value="16384">16,384 tokens</option><option value="50000" selected>50,000 tokens</option></select>
           <p class="hint">翻譯專用模型使用 64K 上下文。短回覆仍會提早結束。</p>

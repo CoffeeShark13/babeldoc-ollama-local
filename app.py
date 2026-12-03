@@ -24,7 +24,7 @@ import httpx
 import pymupdf
 from waitress import serve
 from werkzeug.exceptions import HTTPException
-from app_paths import ROOT, RUNTIME, OLLAMA_URL
+from app_paths import ROOT, RUNTIME, OLLAMA_URL, ollama_details
 from quality import review_translation, completion_message
 from output_budget import DEFAULT_OUTPUT_LIMIT, parse_output_limit
 from model_profile import TRANSLATION_MODEL, CONTEXT_LENGTH
@@ -219,7 +219,7 @@ def verified_model(name):
 
 @app.get("/")
 def index():
-    return render_template("index.html", token=TOKEN)
+    return render_template("index.html", token=TOKEN, ollama_details=ollama_details())
 
 
 @app.get("/api/health")

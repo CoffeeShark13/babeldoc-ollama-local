@@ -10,7 +10,11 @@
 
 從 [GitHub Releases](https://github.com/CoffeeShark13/babeldoc-ollama-local/releases) 下載 `BabelDOC-Local-install-x64.exe`，執行後依精靈操作。安裝介面提供繁體中文、英文及隨 Windows 設定切換的亮色／深色樣式。
 
-安裝檔內含 Python 和 PDF 翻譯套件。精靈會視需要啟動 Microsoft Visual C++ x64 安裝程式，並自動下載專屬的 Ollama、`gemma4:e2b-it-qat`、字型及 PDF 版面模型。下載 Ollama 時會比對官方發行檔的 SHA-256。模型下載完成後會進行一次簡短的模型回應測試。需要網路連線及至少 12 GB 可用空間，下載時間依網路和電腦效能而異。Microsoft 執行階段的安裝可能要求管理員授權或重新開機。
+安裝檔內含 Python 和 PDF 翻譯套件。精靈預設選擇「共用主機 Ollama」，會從 PATH、Windows 安裝登錄資訊和標準安裝位置偵測既有 Ollama，並顯示執行檔位置。找到時會沿用，沒有安裝時會下載並執行 Ollama 官方安裝程式，預設位置為 `%LOCALAPPDATA%\Programs\Ollama`，也可以在精靈裡選擇其他資料夾。完成後開啟新的 PowerShell，即可使用 `ollama pull 模型名稱` 下載其他模型，回到網頁更新模型清單即可使用。
+
+共用模式的模型目錄預設為 `%USERPROFILE%\.ollama\models`，由 Ollama 服務的 `OLLAMA_MODELS` 設定決定。也可在精靈改選「本工具專屬 Ollama 和模型目錄」。模型選單下方的「Ollama 連線與位置」會顯示目前模式、連線端點、執行檔和依環境設定推定的模型目錄。若正在執行的 Ollama 使用其他啟動環境，請以該服務的設定為準。
+
+精靈會視需要啟動 Microsoft Visual C++ x64 安裝程式，並自動下載 `gemma4:e2b-it-qat`、字型及 PDF 版面模型。下載 Ollama 時會比對官方發行檔的 SHA-256。模型下載完成後會進行一次簡短的模型回應測試。需要網路連線及至少 12 GB 可用空間，下載時間依網路和電腦效能而異。Microsoft 執行階段的安裝可能要求管理員授權或重新開機。
 
 完成後，從開始功能表開啟 **BabelDOC Local**。若資源下載中斷，可執行 **Repair BabelDOC Local** 接續準備模型與字型，或重新執行安裝程式。安裝檔目前為未簽署的測試版，Smart App Control 開啟的電腦仍可能封鎖原生元件，詳見故障排除。
 
@@ -45,6 +49,8 @@
 5. 選擇左右並排或交替頁面，按「開始翻譯」。
 6. 完成後可預覽、下載譯文與雙語對照 PDF。
 
+如需確認主機共用的 Ollama 執行檔位置，可在新的 PowerShell 執行 `(Get-Command ollama).Source`。可透過 `$env:OLLAMA_MODELS` 查看此終端的模型目錄設定，沒有設定時通常使用 `$env:USERPROFILE\.ollama\models`。網頁的「Ollama 連線與位置」也會顯示本工具的連線設定。
+
 使用期間請保留 `start.cmd` 開啟的命令視窗。**關閉該視窗、在視窗內按 Ctrl+C，或雙擊 `stop.cmd`**，都會結束本次啟動的網頁服務、翻譯和由本工具代開的 Ollama。若開啟工具前 Ollama 已在執行，會繼續運作。瀏覽器分頁可以隨時關閉或重新整理。此工具沒有設定開機自動啟動。
 
 ## 移除
@@ -52,6 +58,8 @@
 安裝版可在 Windows **設定 → 應用程式 → 已安裝的應用程式** 移除 **BabelDOC Local**，或從開始功能表開啟 **Uninstall BabelDOC Local**，也可以執行程式目錄的 `unins000.exe`。解除安裝前會先停止本工具的服務，再移除 Python、PDF 翻譯套件、專屬 Ollama 和捷徑。
 
 解除安裝時，選「是」會一併永久刪除 `%LOCALAPPDATA%\BabelDOC Local` 裡的模型、翻譯紀錄、譯文、字型快取及日誌，完成完整移除。選「否」則保留這份資料，之後重新安裝可繼續使用。執行前請先下載想保留的譯文。無人值守解除安裝可加上 `/VERYSILENT /PURGEDATA=1` 以明確要求刪除資料。
+
+共用模式下，BabelDOC 的資料清除範圍是上面的專案資料夾。若主機 Ollama 是這次由 BabelDOC 代為安裝，解除安裝時會另外詢問是否移除 Ollama，預設選「否」以便之後繼續使用。選「是」會開啟 Ollama 官方解除安裝視窗，您可以在該視窗決定是否刪除模型。若是沿用原有 Ollama，其生命周期由主機管理。無人值守解除安裝需另加 `/REMOVEOLLAMA=1`，才會移除代裝的主機 Ollama；此模式會保留共用模型。
 
 原始碼版的移除方式如下。
 
@@ -61,12 +69,12 @@
 ## 本機連線與資料
 
 - GUI 固定監聽 `127.0.0.1:7860`，沒有公開分享或自動建立 tunnel 的功能。
-- 原始碼版的翻譯端點為 `http://127.0.0.1:11434/v1`。安裝版的專屬 Ollama 使用 `http://127.0.0.1:11435/v1`，模型保存在 `%LOCALAPPDATA%\BabelDOC Local\models`。啟動器會檢查服務的本機監聽位址，安裝版另會確認程序來自該安裝目錄。
+- 原始碼版和安裝版的共用模式使用 `http://127.0.0.1:11434/v1`。專屬模式使用 `http://127.0.0.1:11435/v1`，模型保存在 `%LOCALAPPDATA%\BabelDOC Local\models`。啟動器會檢查服務的本機監聽位址，專屬模式另會確認程序來自該安裝目錄。
 - 僅列出已下載的本機模型，排除雲端模型別名。若需要啟動 Ollama，啟動器只對新啟動的程序設定 `OLLAMA_NO_CLOUD=1`。
 - 對 API 請求檢查本機來源、Host 及隨機 token，不開放 CORS。這不是多人伺服器，也不是對同一台電腦上其他程式的完整隔離。
 - 原始 PDF、譯文、工作檔與執行記錄保存在 `runtime/jobs/<工作編號>/`，不自動刪除。
 - BabelDOC 模型、字型、字元資料與翻譯快取保存在 `runtime/home/.cache/babeldoc/`。首次處理缺少的資源時會連外下載，不能宣稱從安裝開始就完全離線。
-- 原始碼版使用既有 Ollama 的模型目錄。安裝版會將預設模型下載到本工具專屬的目錄，因此安裝版的完整移除可以清除這份模型。
+- 共用模式使用主機 Ollama 的模型目錄，其他工具和 PowerShell 下載的模型也能使用。專屬模式將模型下載至本工具的資料目錄。
 - 啟動器在已有 `gemma4:12b` 時建立獨立的 `gemma4:12b-pdf64k` 設定，使用 65,536-token 上下文及 50,000-token 生成上限，不修改原本 `gemma4:12b`。設定檔是 `modelfiles/gemma4-pdf64k.Modelfile`，不重複下載模型權重。
 - 網頁不使用 CDN、外部字型或第三方分析工具。
 

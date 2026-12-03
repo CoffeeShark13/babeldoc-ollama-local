@@ -1,5 +1,6 @@
-"""Prepare this installation's private Ollama model and PDF resources."""
+"""Prepare the selected Ollama connection, model, and PDF resources."""
 import argparse
+import configparser
 import json
 import os
 import subprocess
@@ -10,7 +11,7 @@ import time
 import httpx
 import psutil
 
-from app_paths import DATA_ROOT, INSTALLED, LOGS, OLLAMA_URL, ROOT
+from app_paths import DATA_ROOT, INSTALLED, LOGS, OLLAMA_URL, ROOT, PRIVATE_OLLAMA, ollama_details
 from launcher import ensure_ollama, stop
 from windows_job import protect_launcher_process_tree
 
@@ -56,7 +57,9 @@ def prepare_model():
         response.raise_for_status()
         license_text = response.json().get("license")
         if license_text:
-            (DATA_ROOT / "models" / "Gemma-LICENSE.txt").write_text(license_text, encoding="utf-8")
+            license_folder = DATA_ROOT / ("models" if PRIVATE_OLLAMA else "licenses")
+            license_folder.mkdir(parents=True, exist_ok=True)
+            (license_folder / "Gemma-LICENSE.txt").write_text(license_text, encoding="utf-8")
         # Test the downloaded weights through the same local API used for translation.
         progress(87, "Checking the downloaded model / 驗證模型")
         response = client.post("/api/chat", timeout=600, json={
@@ -72,9 +75,19 @@ def prepare_model():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--parent-pid", type=int)
+    parser.add_argument("--configure", choices=("shared", "private"))
+    parser.add_argument("--executable", default="")
+    parser.add_argument("--owned", choices=("0", "1"), default="0")
     args = parser.parse_args()
     if not INSTALLED:
         raise RuntimeError("This command is for the Windows installed edition.")
+    if args.configure:
+        config = configparser.ConfigParser(interpolation=None)
+        config["Ollama"] = {"Mode": args.configure, "Executable": args.executable,
+                            "InstalledByBabelDOC": args.owned}
+        with (ROOT / "ollama.ini").open("w", encoding="utf-16") as file:
+            config.write(file)
+        return
     LOGS.mkdir(parents=True, exist_ok=True)
     ready = DATA_ROOT / "installation-ready.json"
     ready.unlink(missing_ok=True)
@@ -86,7 +99,9 @@ def main():
                    cwd=ROOT, check=True, timeout=120)
     import app
     assert app.app.test_client().get("/api/health").status_code == 200
-    progress(10, "Starting private Ollama / 啟動專屬 Ollama")
+    details = ollama_details()
+    print(f"Ollama connection: {json.dumps(details, ensure_ascii=False)}", flush=True)
+    progress(10, "Connecting to Ollama / 連接 Ollama")
     stop()
     ensure_ollama()
     progress(20, "Downloading model / 下載翻譯模型")
@@ -94,7 +109,7 @@ def main():
     progress(90, "Downloading fonts and layout resources / 下載字型與版面模型")
     subprocess.run([sys.executable, "-B", "-X", "utf8", str(ROOT / "worker.py"), "--prepare-assets"],
                    cwd=ROOT, check=True, timeout=3600)
-    ready.write_text(json.dumps({"model": MODEL, "completed": time.time()}), encoding="utf-8")
+    ready.write_text(json.dumps({"model": MODEL, "completed": time.time(), "ollama": details}), encoding="utf-8")
     progress(100, "Ready / 安裝完成")
 
 

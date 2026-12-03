@@ -18,4 +18,4 @@
 
 腳本會驗證官方 CPython 3.13.17 內嵌發行包、安裝鎖定的 Windows 套件、驗證 Microsoft Visual C++ 安裝程式的簽章、檢查 PDF worker 和 GUI 匯入，然後產生 `runtime/installer/BabelDOC-Local-install-x64.exe`。
 
-精靈執行時，會以固定的官方 Ollama 發行 URL 和 SHA-256 取得 Ollama。`installer_runtime.py` 會下載 Gemma 模型、驗證模型回應並準備 BabelDOC 的字型和版面資源。模型回傳的授權文字會存入本工具專屬模型目錄。
+精靈執行時，可沿用主機 Ollama，或以固定的官方 Ollama 發行 URL 和 SHA-256 取得官方安裝程式或專屬套件。`installer_runtime.py` 會記錄模式與安裝來源，再下載 Gemma 模型、驗證模型回應並準備 BabelDOC 的字型和版面資源。模型回傳的授權文字會存入本工具的資料目錄。

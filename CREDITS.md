@@ -30,6 +30,6 @@
 
 Windows 安裝版內含 [Python Software Foundation 的 CPython 內嵌發行包](https://www.python.org/downloads/release/python-31317/)，其授權位於 `python/LICENSE.txt`。安裝與解除安裝程式使用 [Jordan Russell、Martijn Laan 與貢獻者的 Inno Setup](https://jrsoftware.org/inno-setup) 建置。
 
-安裝精靈下載 [Ollama v0.40.19 官方 Windows 獨立套件](https://github.com/ollama/ollama/releases/tag/v0.40.19)，使用專屬的模型目錄。Ollama 的 MIT 授權另附於 `packaging/Ollama-LICENSE.txt`，下載包內的第三方授權保留於 `ollama/lib/ollama`。模型由 Ollama 官方模型庫下載，回傳的模型授權保存在本工具模型目錄的 `Gemma-LICENSE.txt`。Visual C++ 執行階段透過 Microsoft 官方且帶有效 Microsoft 簽章的安裝程式提供。
+安裝精靈可沿用主機 Ollama，或下載 [Ollama v0.40.19 官方 Windows 安裝程式／獨立套件](https://github.com/ollama/ollama/releases/tag/v0.40.19)。Ollama 的 MIT 授權另附於 `packaging/Ollama-LICENSE.txt`，下載包內的第三方授權保留於 Ollama 的 `lib/ollama`。模型由 Ollama 官方模型庫下載，回傳的模型授權在共用模式保存於 BabelDOC 資料夾的 `licenses/Gemma-LICENSE.txt`，專屬模式保存於模型目錄的 `Gemma-LICENSE.txt`。Visual C++ 執行階段透過 Microsoft 官方且帶有效 Microsoft 簽章的安裝程式提供。
 
 繁體中文安裝語系使用 [Inno Setup 官方儲存庫的 ChineseTraditional.isl](https://github.com/jrsoftware/issrc/blob/main/Files/Languages/ChineseTraditional.isl)，原譯者署名保留於檔案開頭。

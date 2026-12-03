@@ -5,8 +5,8 @@
 [Setup]
 AppId={{ACF029E4-86CB-49FB-BBC2-BEA2437E900A}
 AppName=BabelDOC Local
-AppVersion=0.2.0-preview.1
-VersionInfoVersion=0.2.0.0
+AppVersion=0.3.0-preview.1
+VersionInfoVersion=0.3.0.0
 AppPublisher=CoffeeShark13
 AppPublisherURL=https://github.com/CoffeeShark13/babeldoc-ollama-local
 DefaultDirName={localappdata}\Programs\BabelDOC Local
@@ -34,18 +34,32 @@ Name: "chinesetraditional"; MessagesFile: "ChineseTraditional.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-chinesetraditional.WelcomeLabel2=此精靈會安裝 Python、PDF 翻譯元件、專屬 Ollama 和 Gemma 4 E2B 翻譯模型。%n%n需要網路連線和至少 12 GB 可用空間。Ollama 和模型下載可能需要數分鐘。%n%n安裝完成後，從開始功能表開啟 BabelDOC Local 即可使用。
-english.WelcomeLabel2=Install Python, PDF translation components, a private Ollama runtime, and the Gemma 4 E2B translation model.%n%nAn internet connection and at least 12 GB of free space are required. Downloads may take several minutes.%n%nOpen BabelDOC Local from the Start menu after installation.
+chinesetraditional.WelcomeLabel2=此精靈會安裝 Python、PDF 翻譯元件和 Gemma 4 E2B 翻譯模型。您可以沿用主機 Ollama，或由精靈安裝 Ollama，之後也能在 PowerShell 使用。%n%n需要網路連線和至少 12 GB 可用空間。%n%n安裝完成後，從開始功能表開啟 BabelDOC Local 即可使用。
+english.WelcomeLabel2=Install Python, PDF translation components, and Gemma 4 E2B. Reuse the host's Ollama, or let this wizard install Ollama for use in PowerShell and other tools.%n%nAn internet connection and at least 12 GB of free space are required.%n%nOpen BabelDOC Local from the Start menu after installation.
 chinesetraditional.PurgeData=是否一併刪除本工具下載的模型、翻譯紀錄、譯文、字型快取及日誌？%n%n選「是」完整移除，選「否」保留資料。此動作會永久刪除本工具保存的譯文。%n%n資料位置：%1
 english.PurgeData=Also delete this tool's downloaded models, translation history, translated PDFs, fonts, caches, and logs?%n%nChoose Yes for complete removal, or No to keep data. Saved translations will be permanently deleted.%n%nData location: %1
+chinesetraditional.PurgeSharedData=是否刪除 BabelDOC 的翻譯紀錄、譯文、字型快取及日誌？%n%n此動作會永久刪除下列資料夾的內容。%n%n資料位置：%1
+english.PurgeSharedData=Delete BabelDOC translation history, translated PDFs, fonts, caches, and logs?%n%nThis permanently removes the contents of the folder below.%n%nData location: %1
 chinesetraditional.PreparingModel=正在下載模型並驗證翻譯環境，請保持網路連線。
 english.PreparingModel=Downloading the model and checking the translation environment. Keep the internet connection available.
+chinesetraditional.OllamaPage=選擇 Ollama 使用方式
+english.OllamaPage=Choose how to use Ollama
+chinesetraditional.OllamaDescription=共用主機 Ollama 時，PowerShell 下載的模型也能在本工具使用。
+english.OllamaDescription=Sharing the host's Ollama makes models downloaded in PowerShell available here.
+chinesetraditional.SharedOllama=共用主機 Ollama（偵測到既有安裝時會沿用）
+english.SharedOllama=Share the host's Ollama (reuse an existing installation when detected)
+chinesetraditional.PrivateOllama=使用本工具專屬 Ollama 和模型目錄
+english.PrivateOllama=Use a private Ollama runtime and model directory
+chinesetraditional.NewOllama=目前找不到主機 Ollama。精靈會使用官方安裝程式，讓您之後可在 PowerShell 執行 ollama。
+english.NewOllama=Host Ollama was not found. The wizard will run the official installer, making ollama available in new PowerShell sessions.
+chinesetraditional.KeepOllama=Ollama 是由本工具代為安裝的。是否也要解除安裝 Ollama？%n%n選「否」可保留 Ollama，之後繼續在 PowerShell 或其他工具使用。%n%n選「是」會開啟 Ollama 官方解除安裝視窗，您可以在該視窗決定是否刪除模型。%n%nOllama 位置：%1
+english.KeepOllama=This tool installed Ollama. Also uninstall Ollama?%n%nChoose No to keep using Ollama in PowerShell and other tools.%n%nChoose Yes to open the official Ollama uninstaller, where you can decide whether to remove models.%n%nOllama location: %1
 
 [Files]
 ; pip's generated console wrappers and direct URL metadata may contain build-machine paths.
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Excludes: "\python\Lib\site-packages\bin\*,direct_url.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#VcRedist}"; DestName: "vc_redist.x64.exe"; Flags: dontcopy
-Source: "{tmp}\babeldoc-ollama.zip"; DestDir: "{app}\ollama"; Flags: external extractarchive recursesubdirs ignoreversion
+Source: "{tmp}\babeldoc-ollama.zip"; DestDir: "{app}\ollama"; Flags: external extractarchive recursesubdirs ignoreversion; Check: UsePrivateOllama
 
 [Icons]
 Name: "{group}\BabelDOC Local"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"
@@ -58,15 +72,45 @@ Filename: "{app}\start.cmd"; WorkingDir: "{app}"; Description: "Start BabelDOC L
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\__pycache__"
+Type: files; Name: "{app}\ollama.ini"
 
 [Code]
 const
   OllamaUrl = 'https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-windows-amd64.zip';
   OllamaHash = '0114b9f103d783b96f14390cf7f11d0fa360040b3ee9941f370fdee503cca308';
+  OllamaSetupUrl = 'https://github.com/ollama/ollama/releases/download/v0.40.19/OllamaSetup.exe';
+  OllamaSetupHash = '8b5714e2516809bd8b95d136d42846df2d98b87df514cd5508eb69b5e5f43143';
+  OllamaRegistryKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{44E83376-CE68-45EB-8FC1-393500EB558C}_is1';
 var
   DownloadPage: TDownloadWizardPage;
   RemoveData: Boolean;
   SetupReady: Boolean;
+  OllamaPage: TInputOptionWizardPage;
+  OllamaDirectoryPage: TInputDirWizardPage;
+  ExistingOllama: String;
+  SharedOllamaOwned: Boolean;
+  RemoveSharedOllama: Boolean;
+  SharedUninstaller: String;
+
+function UsePrivateOllama(): Boolean;
+begin
+  Result := OllamaPage.SelectedValueIndex = 1;
+end;
+
+function FindExistingOllama(): String;
+var
+  Directory: String;
+begin
+  Result := FileSearch('ollama.exe', GetEnv('PATH'));
+  if Result <> '' then Exit;
+  if RegQueryStringValue(HKCU, OllamaRegistryKey, 'InstallLocation', Directory) or
+     RegQueryStringValue(HKLM, OllamaRegistryKey, 'InstallLocation', Directory) then begin
+    Result := AddBackslash(Directory) + 'ollama.exe';
+    if FileExists(Result) then Exit;
+  end;
+  Result := ExpandConstant('{localappdata}\Programs\Ollama\ollama.exe');
+  if not FileExists(Result) then Result := '';
+end;
 
 function GetCurrentProcessId(): LongWord;
   external 'GetCurrentProcessId@kernel32.dll stdcall';
@@ -87,6 +131,8 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDirectory: String;
+  Code: Integer;
+  Parameters: String;
 begin
   if (CurUninstallStep = usPostUninstall) and RemoveData then begin
     DataDirectory := AppDataDirectory('');
@@ -96,13 +142,49 @@ begin
         MsgBox('Some data files could not be removed. Close applications using these files and remove: ' +
           DataDirectory, mbError, MB_OK);
   end;
+  if (CurUninstallStep = usPostUninstall) and RemoveSharedOllama then begin
+    Parameters := '';
+    if UninstallSilent then Parameters := '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART';
+    if not ShellExec('open', SharedUninstaller, Parameters, '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then
+      MsgBox('Open Windows Settings > Apps to uninstall Ollama. / 請從 Windows 設定的應用程式清單移除 Ollama。', mbError, MB_OK);
+  end;
 end;
 
 procedure InitializeWizard();
+var
+  Location: TNewStaticText;
 begin
   WizardForm.WelcomeLabel2.Caption := CustomMessage('WelcomeLabel2');
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
   DownloadPage.ShowBaseNameInsteadOfUrl := True;
+  ExistingOllama := FindExistingOllama();
+  OllamaPage := CreateInputOptionPage(wpLicense, CustomMessage('OllamaPage'), CustomMessage('OllamaDescription'), '', True, False);
+  OllamaPage.Add(CustomMessage('SharedOllama'));
+  OllamaPage.Add(CustomMessage('PrivateOllama'));
+  OllamaPage.SelectedValueIndex := 0;
+  if ExpandConstant('{param:OLLAMAMODE|shared}') = 'private' then
+    OllamaPage.SelectedValueIndex := 1;
+  Location := TNewStaticText.Create(WizardForm);
+  Location.Parent := OllamaPage.Surface;
+  Location.Left := 0;
+  Location.Top := ScaleY(110);
+  Location.Width := OllamaPage.SurfaceWidth;
+  Location.Height := ScaleY(100);
+  Location.AutoSize := False;
+  Location.WordWrap := True;
+  if ExistingOllama <> '' then
+    Location.Caption := 'Ollama: ' + ExistingOllama
+  else
+    Location.Caption := CustomMessage('NewOllama');
+  OllamaDirectoryPage := CreateInputDirPage(OllamaPage.ID, 'Ollama', CustomMessage('OllamaDescription'),
+    'Ollama installation directory / Ollama 安裝位置', False, '');
+  OllamaDirectoryPage.Add('Ollama:');
+  OllamaDirectoryPage.Values[0] := ExpandConstant('{localappdata}\Programs\Ollama');
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = OllamaDirectoryPage.ID) and (UsePrivateOllama() or (ExistingOllama <> ''));
 end;
 
 function StopApplication(): Boolean;
@@ -122,6 +204,9 @@ var
   Archive: String;
 begin
   Result := '';
+  SharedOllamaOwned := (ExistingOllama <> '') and
+    (GetIniString('Ollama', 'InstalledByBabelDOC', '0', ExpandConstant('{app}\ollama.ini')) = '1') and
+    (CompareText(GetIniString('Ollama', 'Executable', '', ExpandConstant('{app}\ollama.ini')), ExistingOllama) = 0);
   if not StopApplication() then begin
     Result := 'Close BabelDOC Local and try again. / 請關閉 BabelDOC Local 後重試。';
     Exit;
@@ -143,6 +228,22 @@ begin
       Result := 'Microsoft Visual C++ installer error: ' + IntToStr(Code);
       Exit;
     end;
+  end;
+  if not UsePrivateOllama() then begin
+    if ExistingOllama <> '' then Exit;
+    DownloadPage.Clear;
+    DownloadPage.Add(OllamaSetupUrl, 'OllamaSetup.exe', OllamaSetupHash);
+    DownloadPage.Show;
+    try
+      try
+        DownloadPage.Download;
+      except
+        Result := GetExceptionMessage;
+      end;
+    finally
+      DownloadPage.Hide;
+    end;
+    Exit;
   end;
   Archive := ExpandConstant('{param:OLLAMAARCHIVE|}');
   if Archive <> '' then begin
@@ -184,8 +285,34 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
+  Mode, Executable, Owned: String;
 begin
   if CurStep = ssPostInstall then begin
+    Mode := 'private';
+    Executable := '';
+    Owned := '0';
+    if not UsePrivateOllama() then begin
+      Mode := 'shared';
+      Executable := ExistingOllama;
+      if Executable = '' then begin
+        Executable := AddBackslash(OllamaDirectoryPage.Values[0]) + 'ollama.exe';
+        SharedOllamaOwned := not RegKeyExists(HKCU, OllamaRegistryKey);
+      end;
+      if SharedOllamaOwned then Owned := '1';
+    end;
+    if not Exec(ExpandConstant('{app}\python\python.exe'),
+      '-B -X utf8 "' + ExpandConstant('{app}\installer_runtime.py') + '" --configure ' + Mode +
+      ' --executable "' + Executable + '" --owned ' + Owned,
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      RaiseException('Unable to save the Ollama configuration.');
+    if (Mode = 'shared') and (ExistingOllama = '') then begin
+      if not Exec(ExpandConstant('{tmp}\OllamaSetup.exe'),
+        '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + OllamaDirectoryPage.Values[0] + '"',
+        '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code) or (Code <> 0) then
+        RaiseException('The official Ollama installer did not complete. Exit code: ' + IntToStr(Code));
+      if not FileExists(Executable) then
+        RaiseException('Ollama was not found at the selected installation directory.');
+    end;
     WizardForm.StatusLabel.Caption := CustomMessage('PreparingModel');
     WizardForm.ProgressGauge.Min := 0;
     WizardForm.ProgressGauge.Max := 100;
@@ -202,16 +329,39 @@ end;
 function InitializeUninstall(): Boolean;
 var
   Choice: Integer;
+  OllamaDirectory, RecordedExecutable, PurgeMessage: String;
 begin
+  RemoveSharedOllama := False;
   RemoveData := ExpandConstant('{param:PURGEDATA|0}') = '1';
   if not UninstallSilent then begin
-    Choice := MsgBox(FmtMessage(CustomMessage('PurgeData'), [AppDataDirectory('')]),
+    PurgeMessage := CustomMessage('PurgeData');
+    if GetIniString('Ollama', 'Mode', '', ExpandConstant('{app}\ollama.ini')) = 'shared' then
+      PurgeMessage := CustomMessage('PurgeSharedData');
+    Choice := MsgBox(FmtMessage(PurgeMessage, [AppDataDirectory('')]),
       mbConfirmation, MB_YESNOCANCEL);
     if Choice = IDCANCEL then begin
       Result := False;
       Exit;
     end;
     RemoveData := Choice = IDYES;
+  end;
+  if (GetIniString('Ollama', 'Mode', '', ExpandConstant('{app}\ollama.ini')) = 'shared') and
+     (GetIniString('Ollama', 'InstalledByBabelDOC', '0', ExpandConstant('{app}\ollama.ini')) = '1') and
+     RegQueryStringValue(HKCU, OllamaRegistryKey, 'InstallLocation', OllamaDirectory) then begin
+    RecordedExecutable := GetIniString('Ollama', 'Executable', '', ExpandConstant('{app}\ollama.ini'));
+    SharedUninstaller := AddBackslash(OllamaDirectory) + 'unins000.exe';
+    if (CompareText(RecordedExecutable, AddBackslash(OllamaDirectory) + 'ollama.exe') = 0) and FileExists(SharedUninstaller) then begin
+      if UninstallSilent then
+        RemoveSharedOllama := ExpandConstant('{param:REMOVEOLLAMA|0}') = '1'
+      else begin
+        Choice := MsgBox(FmtMessage(CustomMessage('KeepOllama'), [OllamaDirectory]), mbConfirmation, MB_YESNOCANCEL or MB_DEFBUTTON2);
+        if Choice = IDCANCEL then begin
+          Result := False;
+          Exit;
+        end;
+        RemoveSharedOllama := Choice = IDYES;
+      end;
+    end;
   end;
   Result := StopApplication();
   if not Result then
