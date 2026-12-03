@@ -6,18 +6,35 @@
 
 ## Windows 首次安裝
 
+### 使用安裝精靈
+
+從 [GitHub Releases](https://github.com/CoffeeShark13/babeldoc-ollama-local/releases) 下載 `BabelDOC-Local-install-x64.exe`，執行後依精靈操作。安裝介面提供繁體中文、英文及隨 Windows 設定切換的亮色／深色樣式。
+
+安裝檔內含 Python 和 PDF 翻譯套件。精靈會視需要啟動 Microsoft Visual C++ x64 安裝程式，並自動下載專屬的 Ollama、`gemma4:e2b-it-qat`、字型及 PDF 版面模型。下載 Ollama 時會比對官方發行檔的 SHA-256。模型下載完成後會進行一次簡短的模型回應測試。需要網路連線及至少 12 GB 可用空間，下載時間依網路和電腦效能而異。Microsoft 執行階段的安裝可能要求管理員授權或重新開機。
+
+完成後，從開始功能表開啟 **BabelDOC Local**。若資源下載中斷，可執行 **Repair BabelDOC Local** 接續準備模型與字型，或重新執行安裝程式。安裝檔目前為未簽署的測試版，Smart App Control 開啟的電腦仍可能封鎖原生元件，詳見故障排除。
+
+### 從原始碼安裝
+
 1. 從 GitHub 選 **Code → Download ZIP**。確認來源後，如果 ZIP 檔的 **內容** 有 **解除封鎖** 選項，可以先套用一次，再解壓縮。打開含有 `setup.ps1` 的資料夾。
 2. 安裝 [Python 3.12（64 位元）](https://www.python.org/downloads/windows/) 和 [Ollama for Windows](https://ollama.com/download/windows)。安裝 Python 時勾選 **Add python.exe to PATH**，再開啟新的 PowerShell 視窗。
+
+   Ollama 也可以在 PowerShell 執行以下指令安裝，完成後重新開啟 PowerShell：
+
+   ```powershell
+   irm https://ollama.com/install.ps1 | iex
+   ```
+
 3. 在專案資料夾開啟 PowerShell，執行以下指令：
 
    ```powershell
    python --version
    powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\setup.ps1
-   ollama run gemma4:e2b-it-qat
+   ollama pull gemma4:e2b-it-qat
    ```
 
    安裝腳本會在資料夾內建立 `.venv` 並安裝依賴。若 Windows 將下載的腳本標記為網際網路檔案，確認來源後，可在 `setup.ps1` 的檔案內容中按「解除封鎖」，再執行上面的指令。第一次安裝和取得模型、字型等資源時需要網路。
-4. 模型下載完成、看到 Ollama 的 `>>>` 提示後，輸入 `/bye` 離開互動對話。雙擊 `start.cmd` 開啟網頁，選擇 `gemma4:e2b-it-qat` 並按「測試模型」，再用一份 PDF 試翻第 1 頁。也可以選擇已下載的其他本機模型。
+4. 模型下載完成、指令執行結束後，雙擊 `start.cmd` 開啟網頁，選擇 `gemma4:e2b-it-qat` 並按「測試模型」，再用一份 PDF 試翻第 1 頁。也可以選擇已下載的其他本機模型。
 
 ## 開啟與關閉
 
@@ -32,18 +49,24 @@
 
 ## 移除
 
+安裝版可在 Windows **設定 → 應用程式 → 已安裝的應用程式** 移除 **BabelDOC Local**，或從開始功能表開啟 **Uninstall BabelDOC Local**，也可以執行程式目錄的 `unins000.exe`。解除安裝前會先停止本工具的服務，再移除 Python、PDF 翻譯套件、專屬 Ollama 和捷徑。
+
+解除安裝時，選「是」會一併永久刪除 `%LOCALAPPDATA%\BabelDOC Local` 裡的模型、翻譯紀錄、譯文、字型快取及日誌，完成完整移除。選「否」則保留這份資料，之後重新安裝可繼續使用。執行前請先下載想保留的譯文。無人值守解除安裝可加上 `/VERYSILENT /PURGEDATA=1` 以明確要求刪除資料。
+
+原始碼版的移除方式如下。
+
 1. 先下載想保留的譯文，關閉 `start.cmd` 的命令視窗。如果是沒有保留命令視窗的舊版，先執行舊資料夾裡的 `stop.cmd`；如當時是由工具代開 Ollama 且日誌仍被占用，再結束該 Ollama 程序。
 2. 等視窗關閉後，從檔案總管刪除這份專案資料夾。`.venv`、`logs` 和 `runtime` 都在資料夾內；刪除也會移除本工具保存的翻譯歷史及快取。系統的 Python、另行安裝的 Ollama 和它已下載的模型保存在各自的位置。
 
 ## 本機連線與資料
 
 - GUI 固定監聽 `127.0.0.1:7860`，沒有公開分享或自動建立 tunnel 的功能。
-- 翻譯端點固定為 `http://127.0.0.1:11434/v1`。啟動器會檢查 Ollama 是否只監聽本機；不會修改系統環境變數或防火牆。
+- 原始碼版的翻譯端點為 `http://127.0.0.1:11434/v1`。安裝版的專屬 Ollama 使用 `http://127.0.0.1:11435/v1`，模型保存在 `%LOCALAPPDATA%\BabelDOC Local\models`。啟動器會檢查服務的本機監聽位址，安裝版另會確認程序來自該安裝目錄。
 - 僅列出已下載的本機模型，排除雲端模型別名。若需要啟動 Ollama，啟動器只對新啟動的程序設定 `OLLAMA_NO_CLOUD=1`。
 - 對 API 請求檢查本機來源、Host 及隨機 token，不開放 CORS。這不是多人伺服器，也不是對同一台電腦上其他程式的完整隔離。
 - 原始 PDF、譯文、工作檔與執行記錄保存在 `runtime/jobs/<工作編號>/`，不自動刪除。
 - BabelDOC 模型、字型、字元資料與翻譯快取保存在 `runtime/home/.cache/babeldoc/`。首次處理缺少的資源時會連外下載，不能宣稱從安裝開始就完全離線。
-- Ollama 的大型模型保存在你既有的 Ollama 模型目錄；本專案不複製或移動原本模型。
+- 原始碼版使用既有 Ollama 的模型目錄。安裝版會將預設模型下載到本工具專屬的目錄，因此安裝版的完整移除可以清除這份模型。
 - 啟動器在已有 `gemma4:12b` 時建立獨立的 `gemma4:12b-pdf64k` 設定，使用 65,536-token 上下文及 50,000-token 生成上限，不修改原本 `gemma4:12b`。設定檔是 `modelfiles/gemma4-pdf64k.Modelfile`，不重複下載模型權重。
 - 網頁不使用 CDN、外部字型或第三方分析工具。
 
@@ -73,8 +96,9 @@
 ## 故障排除
 
 - **無法連線 Ollama**：先開啟 Ollama，再於網頁按「重新連線」。
-- **清單沒有 `gemma4:e2b-it-qat`**：執行 `ollama run gemma4:e2b-it-qat`。下載完成後輸入 `/bye`，回到網頁按「重新連線」。
+- **清單沒有 `gemma4:e2b-it-qat`**：執行 `ollama pull gemma4:e2b-it-qat`。下載完成後，回到網頁按「重新連線」。
 - **啟動失敗**：先看啟動視窗顯示的錯誤。可在專案資料夾以 PowerShell 執行 `Get-Content -LiteralPath .\logs\gui.log -Tail 30` 查看詳細訊息。若錯誤寫明 7860 被占用，可用 `netstat -ano -p tcp | Select-String ':7860\s'` 查詢占用的 PID。
+- **PyMuPDF 載入 `_extra` 時顯示「找不到指定的模組」**：PyMuPDF 官方文件指出，這可能是缺少 `MSVCP140.dll`。使用本專案的 Windows x64 環境時，請從 [Microsoft 官方頁面](https://learn.microsoft.com/zh-tw/cpp/windows/latest-supported-vc-redist/) 安裝或修復 **Visual C++ v14 Redistributable（x64）**。依安裝程式提示完成後，在原始碼版的專案資料夾執行 `.\.venv\Scripts\python.exe -c "import pymupdf; print(pymupdf.VersionBind)"`。如果印出版本號，再開啟 `start.cmd`。[PyMuPDF 安裝疑難排解](https://pymupdf.readthedocs.io/en/latest/installation.html#problems-after-installation)
 - **Windows 顯示「應用程式控制原則已封鎖此檔案」**：若載入 `_mupdf` 時出現此訊息，Windows 已擋住 PyMuPDF 的原生元件，BabelDOC 也需要這個元件。在受學校或公司管理的電腦，請將錯誤交給 IT 檢查 `CodeIntegrity → Operational` 的事件 3077，確認可用的安裝方式。若是個人電腦的 Smart App Control 封鎖，目前這份安裝包可能無法在該原則下執行。更換 Ollama 模型或解除 ZIP 的下載標記無法處理這類封鎖。[Microsoft 應用程式控制事件說明](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/operations/event-id-explanations)
 - **Windows 封鎖 `chardet` 的 `magic` 模組**：請使用新版 `setup.ps1` 安裝。新版使用上游提供的 [chardet 7.7.0 純 Python 套件](https://pypi.org/project/chardet/7.7.0/#files)，並在安裝時檢查 BabelDOC 翻譯程序能否載入。
 - **翻譯失敗**：展開網頁的「執行記錄」，或查看對應工作資料夾的 `translation.log`。先測試 1 頁、確認模型可用。

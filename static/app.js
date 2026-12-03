@@ -70,7 +70,18 @@ $('test-model').addEventListener('click', async () => {
   if (!$('model').value) return;
   $('test-model').disabled = true;
   $('test-result').hidden = false; $('test-result').textContent = '模型載入與翻譯測試中，首次載入可能需要一些時間…';
-  try { const result = await api('/api/test', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({model:$('model').value})}); $('test-result').textContent = result.text; }
+  try {
+    const result = await api('/api/test', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        model: $('model').value,
+        lang_in: $('lang-in').value,
+        lang_out: $('lang-out').value,
+      }),
+    });
+    $('test-result').textContent = result.text;
+  }
   catch (error) { $('test-result').textContent = error.message; }
   finally { $('test-model').disabled = false; }
 });

@@ -87,6 +87,47 @@ class LocalGuiTests(unittest.TestCase):
     def test_rejects_unlisted_model(self):
         self.assertEqual(self.submit(model="unknown-cloud").status_code,400)
 
+    def test_model_probe_uses_selected_languages(self):
+        self.request_patch.stop()
+        with patch.object(gui, "ollama_request", return_value={"message": {"content": "translated"}}) as call:
+            for source, target in [("en", "zh-TW"), ("zh-TW", "en"), ("en", "ja"), ("fr", "de")]:
+                with self.subTest(source=source, target=target):
+                    response = self.client.post(
+                        "/api/test", base_url=self.base, headers=self.headers,
+                        json={"model": "gemma4:12b", "lang_in": source, "lang_out": target},
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    messages = call.call_args.kwargs["json"]["messages"]
+                    self.assertIn(f"from {gui.LANGUAGES[source]} ({source})", messages[0]["content"])
+                    self.assertIn(f"into {gui.LANGUAGES[target]} ({target})", messages[0]["content"])
+                    self.assertEqual(messages[1]["content"], gui.TEST_SENTENCES[source])
+                    self.assertEqual("terminology used in Taiwan" in messages[0]["content"], target == "zh-TW")
+
+    def test_model_probe_rejects_unsupported_languages(self):
+        with patch.object(gui, "verified_model") as verify:
+            response = self.client.post(
+                "/api/test", base_url=self.base, headers=self.headers,
+                json={"model": "gemma4:12b", "lang_out": "unsupported"},
+            )
+            verify.assert_not_called()
+        self.assertEqual(response.status_code, 400)
+
+    def test_worker_receives_saved_language_selection(self):
+        for source, target in [("en", "zh-TW"), ("zh-TW", "en"), ("en", "ja")]:
+            with self.subTest(source=source, target=target):
+                response = self.submit(lang_in=source, lang_out=target)
+                self.assertEqual(response.status_code, 202)
+                job = response.json
+                with patch.object(gui.subprocess, "Popen", side_effect=OSError("test process unavailable")) as launch:
+                    gui.run_job(job["id"])
+                args = launch.call_args.args[0]
+                self.assertEqual(args[args.index("--lang-in") + 1], source)
+                self.assertEqual(args[args.index("--lang-out") + 1], target)
+                prompt = args[args.index("--custom-system-prompt") + 1]
+                self.assertIn(f"from {gui.LANGUAGES[source]} ({source})", prompt)
+                self.assertIn(f"into {gui.LANGUAGES[target]} ({target})", prompt)
+                self.assertEqual("terminology used in Taiwan" in prompt, target == "zh-TW")
+
     def test_rejects_cloud_model_alias(self):
         self.request_patch.stop()
         with patch.object(gui,"ollama_request",return_value={"remote_host":"https://ollama.com"}):

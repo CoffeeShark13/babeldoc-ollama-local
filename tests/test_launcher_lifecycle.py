@@ -19,7 +19,7 @@ class LauncherLifecycleTests(unittest.TestCase):
         for method in ("stop script", "launcher exit"):
             with self.subTest(method=method), tempfile.TemporaryDirectory() as directory:
                 folder = Path(directory)
-                for name in ("windows_job.py", "model_profile.py"):
+                for name in ("app_paths.py", "windows_job.py", "model_profile.py"):
                     shutil.copyfile(ROOT / name, folder / name)
                 source = (ROOT / "launcher.py").read_text(encoding="utf-8")
                 # Replace the network checks with stand-ins while retaining the actual

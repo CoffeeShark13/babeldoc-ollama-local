@@ -10,12 +10,11 @@ import time
 import urllib.request
 
 import psutil
+from app_paths import INSTALLED, LOGS, ROOT, RUNTIME, OLLAMA_URL, OLLAMA_PORT, ollama_environment
 from model_profile import SOURCE_MODEL, TRANSLATION_MODEL
 from windows_job import protect_launcher_process_tree
 
-ROOT = Path(__file__).resolve().parent
-LOGS = ROOT / "logs"
-STATE = ROOT / "runtime" / "server.json"
+STATE = RUNTIME / "server.json"
 URL = "http://127.0.0.1:7860"
 NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -47,29 +46,31 @@ def open_browser():
 
 def verify_ollama_loopback():
     for item in psutil.net_connections(kind="tcp"):
-        if item.status == "LISTEN" and item.laddr.port == 11434:
+        if item.status == "LISTEN" and item.laddr.port == OLLAMA_PORT:
             if item.laddr.ip not in {"127.0.0.1", "::1"}:
-                raise RuntimeError("Ollama is listening on external interfaces. Set OLLAMA_HOST=127.0.0.1:11434 and restart Ollama first.")
+                raise RuntimeError(f"Ollama is listening on external interfaces. Set OLLAMA_HOST=127.0.0.1:{OLLAMA_PORT} and restart Ollama first.")
+            if INSTALLED:
+                if not item.pid or Path(psutil.Process(item.pid).exe()).resolve() != (ROOT / "ollama" / "ollama.exe").resolve():
+                    raise RuntimeError(f"Port {OLLAMA_PORT} is occupied by another application. Close it before starting BabelDOC Local.")
 
 
 def ensure_ollama():
     verify_ollama_loopback()
     try:
-        get_json("http://127.0.0.1:11434/api/tags")
+        get_json(OLLAMA_URL + "/api/tags")
         return
     except Exception:
         pass
-    executable = shutil.which("ollama") or Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
+    executable = ollama_executable()
     if not Path(executable).is_file():
         raise RuntimeError("Ollama is not installed. Install Ollama for Windows, then try again.")
-    env = os.environ.copy()
-    env.update(OLLAMA_HOST="127.0.0.1:11434", OLLAMA_NO_CLOUD="1")
+    env = ollama_environment()
     with (LOGS / "ollama-launcher.log").open("a", encoding="utf-8") as output:
         subprocess.Popen([executable, "serve"], env=env, stdout=output, stderr=output,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     for _ in range(60):
         try:
-            get_json("http://127.0.0.1:11434/api/tags")
+            get_json(OLLAMA_URL + "/api/tags")
             verify_ollama_loopback()
             return
         except Exception:
@@ -77,13 +78,18 @@ def ensure_ollama():
     raise RuntimeError("Ollama did not start. Check logs/ollama-launcher.log.")
 
 
+def ollama_executable():
+    if INSTALLED:
+        return ROOT / "ollama" / "ollama.exe"
+    return shutil.which("ollama") or Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
+
+
 def ensure_translation_profile():
-    names = {model["name"] for model in get_json("http://127.0.0.1:11434/api/tags").get("models", [])}
+    names = {model["name"] for model in get_json(OLLAMA_URL + "/api/tags").get("models", [])}
     if SOURCE_MODEL not in names or TRANSLATION_MODEL in names:
         return
-    executable = shutil.which("ollama") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe")
-    env = os.environ.copy()
-    env.update(OLLAMA_HOST="127.0.0.1:11434", OLLAMA_NO_CLOUD="1")
+    executable = ollama_executable()
+    env = ollama_environment()
     with (LOGS / "model-profile.log").open("a", encoding="utf-8") as output:
         subprocess.run([executable, "create", TRANSLATION_MODEL, "-f", str(ROOT / "modelfiles/gemma4-pdf64k.Modelfile")],
                        env=env, stdout=output, stderr=output, check=True, timeout=120,
@@ -108,8 +114,8 @@ def start(show_browser=True):
             open_browser()
         print(f"BabelDOC Local is already running at {URL}. Use its original window to stop it.", flush=True)
         return
-    LOGS.mkdir(exist_ok=True)
-    STATE.parent.mkdir(exist_ok=True)
+    LOGS.mkdir(parents=True, exist_ok=True)
+    STATE.parent.mkdir(parents=True, exist_ok=True)
     with STATE.with_suffix(".lock").open("a+b") as lock:
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
@@ -129,7 +135,7 @@ def start(show_browser=True):
         log_path = LOGS / "gui.log"
         with log_path.open("ab") as output:
             log_start = output.tell()
-            process = subprocess.Popen([sys.executable, str(ROOT / "app.py")], cwd=ROOT,
+            process = subprocess.Popen([sys.executable, "-B", "-X", "utf8", str(ROOT / "app.py")], cwd=ROOT,
                                        env=env, stdout=output, stderr=output,
                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         for _ in range(80):
@@ -189,7 +195,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     except Exception as error:
-        LOGS.mkdir(exist_ok=True)
+        LOGS.mkdir(parents=True, exist_ok=True)
         (LOGS / "launcher-error.log").write_text(str(error), encoding="utf-8")
         print(str(error), file=sys.stderr)
         sys.exit(1)

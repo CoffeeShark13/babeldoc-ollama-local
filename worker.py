@@ -5,9 +5,9 @@ import json
 import os
 from pathlib import Path
 import sys
+from app_paths import RUNTIME
 
-ROOT = Path(__file__).resolve().parent
-HOME = ROOT / "runtime" / "home"
+HOME = RUNTIME / "home"
 HOME.mkdir(parents=True, exist_ok=True)
 # BabelDOC uses Path.home() for models, fonts, and the translation cache.
 os.environ["USERPROFILE"] = str(HOME)
@@ -27,6 +27,11 @@ if sys.platform == "win32":
 
 
 def main():
+    if sys.argv[1:] == ["--prepare-assets"]:
+        from babeldoc.assets.assets import warmup
+        warmup()
+        print("BabelDOC fonts and layout resources are ready.", flush=True)
+        return
     if sys.argv[1:] == ["--check-runtime"]:
         import onnxruntime
         print("ONNX Runtime", onnxruntime.__version__, "loaded successfully", flush=True)
