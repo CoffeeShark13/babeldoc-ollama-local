@@ -45,12 +45,13 @@ $projectFiles = @(
     'LICENSE', 'README.md', 'CREDITS.md', 'requirements.txt', 'requirements.lock.txt',
     'app.py', 'app_paths.py', 'launcher.py', 'model_profile.py', 'output_budget.py',
     'quality.py', 'windows_job.py', 'worker.py', 'start.cmd', 'stop.cmd', 'repair.cmd', 'installer_runtime.py',
-    'modelfiles', 'static', 'templates', 'packaging'
+    'modelfiles', 'static', 'templates', 'packaging', 'docs'
 )
 foreach ($file in $projectFiles) {
     Copy-Item -LiteralPath (Join-Path $project $file) -Destination $payload -Recurse
 }
 Set-Content -LiteralPath (Join-Path $payload 'installed.mode') -Encoding Ascii -Value 'BabelDOC Local installer'
+& (Join-Path $PSScriptRoot 'build-desktop.ps1') -PayloadDirectory $payload
 
 $lock = Join-Path $project 'requirements.lock.txt'
 $wheelTags = @('--only-binary=:all:', '--platform', 'win_amd64', '--implementation', 'cp', '--python-version', '3.13', '--abi', 'cp313')

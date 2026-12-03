@@ -27,7 +27,8 @@ DisableWelcomePage=no
 LicenseFile=..\LICENSE
 ArchiveExtraction=full
 RestartApplications=no
-UninstallDisplayIcon={app}\python\python.exe
+UninstallDisplayIcon={app}\BabelDOC Local.exe
+SetupIconFile=..\static\app-icon.ico
 
 [Languages]
 Name: "chinesetraditional"; MessagesFile: "ChineseTraditional.isl"
@@ -62,13 +63,17 @@ Source: "{#VcRedist}"; DestName: "vc_redist.x64.exe"; Flags: dontcopy
 Source: "{tmp}\babeldoc-ollama.zip"; DestDir: "{app}\ollama"; Flags: external extractarchive recursesubdirs ignoreversion; Check: UsePrivateOllama
 
 [Icons]
-Name: "{group}\BabelDOC Local"; Filename: "{app}\start.cmd"; WorkingDir: "{app}"
+Name: "{group}\BabelDOC Local"; Filename: "{app}\BabelDOC Local.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\BabelDOC Local"; Filename: "{app}\BabelDOC Local.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 Name: "{group}\Stop BabelDOC Local"; Filename: "{app}\stop.cmd"; WorkingDir: "{app}"
 Name: "{group}\Uninstall BabelDOC Local"; Filename: "{uninstallexe}"
 Name: "{group}\Repair BabelDOC Local"; Filename: "{app}\repair.cmd"; WorkingDir: "{app}"
 
 [Run]
-Filename: "{app}\start.cmd"; WorkingDir: "{app}"; Description: "Start BabelDOC Local"; Flags: postinstall shellexec nowait skipifsilent unchecked; Check: InstallationReady
+Filename: "{app}\BabelDOC Local.exe"; WorkingDir: "{app}"; Description: "Start BabelDOC Local"; Flags: postinstall shellexec nowait skipifsilent unchecked; Check: InstallationReady
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\__pycache__"

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipUnless(sys.platform == "win32", "Windows process lifetime and file locks")
 class LauncherLifecycleTests(unittest.TestCase):
     def test_stop_and_launcher_exit_release_child_log_handles(self):
-        for method in ("stop script", "launcher exit"):
+        for method in ("stop script", "launcher exit", "desktop parent exit"):
             with self.subTest(method=method), tempfile.TemporaryDirectory() as directory:
                 folder = Path(directory)
                 for name in ("app_paths.py", "windows_job.py", "model_profile.py"):
@@ -54,7 +54,17 @@ from pathlib import Path
 subprocess.run([sys.executable, str(Path(__file__).with_name("child.py")), "worker-ready"])
 ''', encoding="utf-8")
                 command = [sys.executable, str(folder / "launcher.py")]
-                console = subprocess.Popen(command + ["--no-browser"], cwd=folder,
+                launch = command + ["--no-browser"]
+                if method == "desktop parent exit":
+                    (folder / "desktop.py").write_text('''
+import os, subprocess, sys, time
+from pathlib import Path
+subprocess.Popen([sys.executable, str(Path(__file__).with_name("launcher.py")),
+                  "--no-browser", "--parent-pid", str(os.getpid())])
+time.sleep(120)
+''', encoding="utf-8")
+                    launch = [sys.executable, str(folder / "desktop.py")]
+                console = subprocess.Popen(launch, cwd=folder,
                                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 try:
                     deadline = time.monotonic() + 12
@@ -72,8 +82,10 @@ subprocess.run([sys.executable, str(Path(__file__).with_name("child.py")), "work
                     if method == "stop script":
                         subprocess.run(command + ["--stop"], cwd=folder, check=True,
                                        capture_output=True, timeout=15)
-                    else:
+                    elif method == "launcher exit":
                         psutil.Process(owner["pid"]).terminate()
+                    else:
+                        console.terminate()
                     console.wait(timeout=10)
                     _, alive = psutil.wait_procs(children, timeout=10)
                     self.assertFalse(alive, "A translation or Ollama child survived the launcher")

@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 
@@ -179,6 +180,7 @@ def stop():
                     child.terminate()
                 except psutil.NoSuchProcess:
                     pass
+        (RUNTIME / "stop-requested").write_text("stop", encoding="ascii")
         process.terminate()
         _, alive = psutil.wait_procs([process, *children], timeout=10)
         if alive:
@@ -188,8 +190,20 @@ def stop():
     print("BabelDOC Local stopped. Any Ollama instance running before launch was left alone.")
 
 
+def watch_desktop_parent(pid):
+    try:
+        psutil.Process(pid).wait()
+    except psutil.NoSuchProcess:
+        pass
+    # Exiting releases the Job Object and every process owned by this launcher.
+    os._exit(0)
+
+
 if __name__ == "__main__":
     try:
+        if "--parent-pid" in sys.argv:
+            parent_pid = int(sys.argv[sys.argv.index("--parent-pid") + 1])
+            threading.Thread(target=watch_desktop_parent, args=(parent_pid,), daemon=True).start()
         if "--stop" in sys.argv:
             stop()
         else:
