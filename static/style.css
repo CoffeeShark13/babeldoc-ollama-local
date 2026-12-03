@@ -3,5 +3,4 @@
 
 .pdf-viewer{border:1px solid var(--border);border-radius:8px;background:#e9eef2;overflow:hidden}.page-controls{display:flex;align-items:center;justify-content:center;gap:18px;padding:10px;background:#f5f8fa;border-bottom:1px solid var(--border)}.page-controls span{font-size:13px;color:#687d8c;font-variant-numeric:tabular-nums}.page-controls button{background:#fff}.page-controls button:disabled{cursor:default}.page-image{max-height:680px;overflow:auto;padding:14px}.page-image img{display:block;width:100%;height:auto;background:#fff;box-shadow:0 2px 8px #20364915}.pdf-viewer>.error{margin:12px}
 .ollama-location{margin:8px 0 18px}.ollama-location p{overflow-wrap:anywhere}
-.brand-image{display:block;width:40px;height:40px;object-fit:contain}
 .live-notice{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#edf5ff;border:1px solid #c9dff5;border-radius:8px;padding:12px 14px;margin-bottom:20px;color:#315b80;font-size:14px}.live-notice span{overflow-wrap:anywhere}.live-notice button{flex-shrink:0;background:#fff}@media(max-width:760px){.live-notice{align-items:flex-start;flex-direction:column}}
