@@ -5,8 +5,8 @@
 [Setup]
 AppId={{ACF029E4-86CB-49FB-BBC2-BEA2437E900A}
 AppName=BabelDOC Local
-AppVersion=0.3.0-preview.1
-VersionInfoVersion=0.3.0.0
+AppVersion=0.3.1-preview.1
+VersionInfoVersion=0.3.1.0
 AppPublisher=CoffeeShark13
 AppPublisherURL=https://github.com/CoffeeShark13/babeldoc-ollama-local
 DefaultDirName={localappdata}\Programs\BabelDOC Local

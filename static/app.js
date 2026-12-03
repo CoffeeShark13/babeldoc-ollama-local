@@ -5,6 +5,8 @@ const labels = {queued:'排隊中',running:'翻譯中',completed:'已完成',fai
 const stages = {'Parse PDF and Create Intermediate Representation':'解析 PDF','DetectScannedFile':'檢查文字層','Parse Page Layout':'辨識頁面版面','Parse Table':'辨識表格','Parse Paragraphs':'整理段落','Parse Formulas and Styles':'辨識公式與樣式','Automatic Term Extraction':'整理術語','Translate Paragraphs':'翻譯文字','Typesetting':'調整排版','Add Fonts':'準備字型','Generate drawing instructions':'建構頁面','Subset font':'嵌入字型','Save PDF':'儲存 PDF'};
 let activeId = null, polling = null, modelsReady = false, busy = false, previewPage = 1;
 let runningJob = null;
+let historyPage = 1, historyRequest = 0;
+let historyView = {page: 1, pages: 1};
 $('setup-title').textContent = '新工作設定';
 const setupNote = document.createElement('p');
 setupNote.className = 'hint';
@@ -91,7 +93,7 @@ $('translate-form').addEventListener('submit', async e => {
   if (!file || !file.name.toLowerCase().endsWith('.pdf')) return showError('請選擇 PDF 檔案。');
   if (file.size > 100 * 1024 * 1024) return showError('PDF 不可超過 100 MB。');
   setBusy(true);
-  try { const job = await api('/api/jobs', {method:'POST',body:new FormData($('translate-form'))}); selectJob(job); await refreshHistory(); }
+  try { const job = await api('/api/jobs', {method:'POST',body:new FormData($('translate-form'))}); selectJob(job); await refreshHistory(false, 1); }
   catch (error) { showError(error.message); setBusy(false); }
 });
 function renderJob(job) {
@@ -154,9 +156,10 @@ async function pollJob() {
 $('cancel').addEventListener('click', async () => {
   if (!activeId) return;
   $('cancel').disabled = true;
+  $('cancel').textContent = '停止與卸載中…';
   try {const job = await api(`/api/jobs/${activeId}/cancel`, {method:'POST'}); selectJob(job); await refreshHistory();}
   catch (error) {showError(error.message);}
-  finally {$('cancel').disabled = false;}
+  finally {$('cancel').disabled = false; $('cancel').textContent = '停止翻譯';}
 });
 function renderPreview() {
   const select = $('preview-select');
@@ -172,18 +175,43 @@ $('preview-select').addEventListener('change', () => {previewPage = 1; renderPre
 $('previous-page').addEventListener('click', () => {previewPage--; renderPreview();});
 $('next-page').addEventListener('click', () => {previewPage++; renderPreview();});
 $('pdf-preview').addEventListener('error', () => {$('preview-error').hidden = false;});
-async function refreshHistory(initial = false) {
-  const result = await api('/api/jobs');
+async function refreshHistory(initial = false, page = historyPage) {
+  historyPage = page;
+  const requestId = ++historyRequest;
+  const selectedId = activeId || (initial ? localStorage.getItem('babeldoc-last-job') : null);
+  const query = new URLSearchParams({page: String(page)});
+  if (selectedId) query.set('selected', selectedId);
+  $('history').setAttribute('aria-busy', 'true');
+  $('history-previous').disabled = true;
+  $('history-next').disabled = true;
+  try {
+    const result = await api('/api/jobs?' + query);
+    if (requestId !== historyRequest) return;
+    historyPage = result.page;
+    historyView = {page: result.page, pages: result.pages};
+    renderHistory(result, initial);
+  } catch (error) {
+    if (requestId !== historyRequest) return;
+    historyPage = historyView.page;
+    throw error;
+  } finally {
+    if (requestId === historyRequest) {
+      $('history').setAttribute('aria-busy', 'false');
+      $('history-previous').disabled = historyView.page <= 1;
+      $('history-next').disabled = historyView.page >= historyView.pages;
+    }
+  }
+}
+function renderHistory(result, initial) {
   const history = $('history'); history.replaceChildren();
-  const running = result.jobs.find(j => ['queued','running'].includes(j.status));
+  const running = result.active_job;
   runningJob = running || null;
   setBusy(Boolean(running));
-  if (initial && result.jobs.length) {
-    const savedId = localStorage.getItem('babeldoc-last-job');
-    const selected = running || result.jobs.find(j => j.id === savedId) || result.jobs[0];
+  if (initial && !activeId && result.jobs.length) {
+    const selected = running || result.selected_job || result.jobs[0];
     selectJob(selected);
   }
-  const selected = result.jobs.find(j => j.id === activeId);
+  const selected = [result.selected_job, running, ...result.jobs].find(j => j?.id === activeId);
   if (selected) renderJob(selected);
   updateRunningNotice();
   if (!result.jobs.length) {const p = document.createElement('p'); p.className = 'history-empty'; p.textContent = '完成的文件會顯示在這裡。'; history.append(p);}
@@ -197,7 +225,16 @@ async function refreshHistory(initial = false) {
     const badge = document.createElement('span'); badge.className = 'pill ' + (missing ? 'failed' : job.status); badge.textContent = missing ? '疑似漏翻' : (labels[job.status] || job.status);
     row.append(button,badge); history.append(row);
   }
+  $('history-pagination').hidden = result.pages <= 1;
+  $('history-total').textContent = '共 ' + result.total.toLocaleString() + ' 筆';
+  $('history-page').textContent = `${result.page} / ${result.pages}`;
 }
+$('history-previous').addEventListener('click', () => {
+  refreshHistory(false, historyView.page - 1).catch(error => showError(error.message));
+});
+$('history-next').addEventListener('click', () => {
+  refreshHistory(false, historyView.page + 1).catch(error => showError(error.message));
+});
 Promise.all([refreshModels(),refreshHistory(true)]).catch(error => showError(error.message));
 // A translation can be started in another tab while this tab displays an old
 // result. Keep its status current without reloading or clearing the upload form.

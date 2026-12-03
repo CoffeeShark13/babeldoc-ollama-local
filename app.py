@@ -260,7 +260,21 @@ def test_model():
 @app.get("/api/jobs")
 def jobs():
     with LOCK:
-        return jsonify(jobs=sorted(JOBS.values(), key=lambda j: j["created"], reverse=True)[:30])
+        history = sorted(JOBS.values(), key=lambda j: j["created"], reverse=True)
+        if "page" not in request.args:
+            return jsonify(jobs=history[:30])
+        page = request.args.get("page", type=int)
+        if page is None or page < 1:
+            abort(400, "紀錄頁碼必須是大於零的整數。")
+        page_size = 5
+        total = len(history)
+        pages = max(1, (total + page_size - 1) // page_size)
+        page = min(page, pages)
+        offset = (page - 1) * page_size
+        active_job = next((job for job in history if job["status"] in {"queued", "running"}), None)
+        return jsonify(jobs=history[offset:offset + page_size], page=page, pages=pages,
+                       page_size=page_size, total=total, active_job=active_job,
+                       selected_job=JOBS.get(request.args.get("selected")))
 
 
 def validate_pages(value, page_count):
@@ -447,10 +461,20 @@ def cancel_job(job_id):
         if not job:
             abort(404, "找不到這筆翻譯。")
         if job["status"] in {"queued", "running"}:
-            job.update(status="cancelled", stage="已停止", message="已停止翻譯。原始 PDF 保留在本機。")
             process = PROCESSES.get(job_id)
             if process and process.poll() is None:
                 process.terminate()
+                process.wait(timeout=10)
+            job.update(status="cancelled", stage="已停止", message="已停止翻譯。原始 PDF 保留在本機。")
+            try:
+                result = ollama_request("POST", "/api/generate", timeout=20,
+                                        json={"model": job["model"], "keep_alive": 0, "stream": False})
+                if not result.get("done"):
+                    raise ValueError("Ollama 尚未確認模型卸載。")
+                job.update(model_unloaded=True, message="已停止翻譯並卸載模型。原始 PDF 保留在本機。")
+            except (httpx.HTTPError, ValueError) as exc:
+                job.update(model_unloaded=False, model_unload_error=str(exc),
+                           message="已停止翻譯。模型卸載未完成，請確認 Ollama 連線。")
             persist(job)
         return jsonify(job)
 

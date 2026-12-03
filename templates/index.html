@@ -71,7 +71,18 @@
             <details id="log-details"><summary>執行記錄</summary><pre id="job-logs"></pre></details>
           </div>
         </section>
-        <section class="panel history-panel"><div class="panel-heading"><h2>最近翻譯</h2><span class="muted">儲存在這台電腦</span></div><div id="history"><p class="history-empty">完成的文件會顯示在這裡。</p></div></section>
+        <section class="panel history-panel" aria-labelledby="history-title">
+          <div class="panel-heading"><h2 id="history-title">最近翻譯</h2><span class="muted">儲存在這台電腦</span></div>
+          <div id="history"><p class="history-empty">完成的文件會顯示在這裡。</p></div>
+          <nav id="history-pagination" class="history-pagination" aria-label="最近翻譯分頁" hidden>
+            <span id="history-total" class="muted"></span>
+            <div class="history-page-controls">
+              <button id="history-previous" type="button" class="secondary" aria-label="最近翻譯上一頁">上一頁</button>
+              <span id="history-page" aria-live="polite"></span>
+              <button id="history-next" type="button" class="secondary" aria-label="最近翻譯下一頁">下一頁</button>
+            </div>
+          </nav>
+        </section>
       </div>
     </div>
     <footer><span>BabelDOC + Ollama</span><span>翻譯與排版效果依原始文件而異，重要內容請對照原文確認。</span></footer>
