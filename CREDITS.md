@@ -4,6 +4,8 @@
 
 由 [CoffeeShark13](https://github.com/CoffeeShark13) 發起並規劃 Windows 本機 PDF 翻譯工具，由 OpenAI Codex 協助實作與驗證。這份儲存庫提供繁體中文網頁介面、Windows 安裝與啟動腳本、BabelDOC 與 Ollama 的串接、雙語 PDF 預覽及翻譯設定。整合程式採用 [GNU AGPL 3.0](LICENSE)。
 
+應用程式圖示與 GitHub README 橫幅由專案發起者提供，分別保存於 `static/app-icon.png` 與 `docs/github-banner.png`。Windows 多尺寸圖示由所提供的圖片轉換格式產生。
+
 ## 主要上游
 
 | 元件 | 上游開發者 | 在本專案中的用途 | 上游授權與來源 |

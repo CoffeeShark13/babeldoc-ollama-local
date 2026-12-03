@@ -1,3 +1,5 @@
+![Paper Translator｜本機 PDF 論文翻譯](docs/github-banner.png)
+
 # BabelDOC + Ollama 本機 PDF 翻譯
 
 這是由 [CoffeeShark13](https://github.com/CoffeeShark13) 發起的獨立 Windows 整合專案，以 [funstory-ai/BabelDOC](https://github.com/funstory-ai/BabelDOC) 0.8.1 作為 PDF 處理與排版引擎，透過 [Ollama](https://ollama.com/) 執行 [Google DeepMind 的 Gemma 4](https://deepmind.google/models/gemma/) 等本機模型來翻譯文字。
