@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("BabelDOC Local")]
 [assembly: AssemblyCompany("CoffeeShark13")]
-[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
 
 internal static class Program
 {

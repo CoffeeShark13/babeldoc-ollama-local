@@ -224,7 +224,7 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return jsonify(app="babeldoc-local", version="1.0", engine=importlib.metadata.version("BabelDOC"))
+    return jsonify(app="babeldoc-local", version="1.0.0", engine=importlib.metadata.version("BabelDOC"))
 
 
 @app.get("/api/models")

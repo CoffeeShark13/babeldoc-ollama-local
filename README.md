@@ -6,6 +6,8 @@
 
 本專案提供繁體中文網頁介面、Windows 安裝與啟動腳本，以及本機模型的選擇與翻譯設定。首次安裝可以先試 `gemma4:e2b-it-qat`。已下載 Gemma 4 12B 的使用者也可以選擇 64K 翻譯專用設定。
 
+**[下載 Windows x64 正式版安裝檔](https://github.com/CoffeeShark13/babeldoc-ollama-local/releases/latest/download/BabelDOC-Local-install-x64.exe)** · [版本說明與原始碼](https://github.com/CoffeeShark13/babeldoc-ollama-local/releases/latest)
+
 ## Windows 首次安裝
 
 ### 使用安裝精靈
@@ -20,7 +22,7 @@
 
 完成後，雙擊桌面的 **BabelDOC Local** 圖示，或從開始功能表開啟。桌面程式會啟動本機服務並開啟翻譯網頁，系統匣圖示提供「開啟翻譯介面」和「結束程式」。關閉瀏覽器分頁後，仍可從系統匣重新開啟介面。
 
-若資源下載中斷，可執行 **Repair BabelDOC Local** 接續準備模型與字型，或重新執行安裝程式。安裝檔目前為未簽署的測試版，Smart App Control 開啟的電腦仍可能封鎖原生元件，詳見故障排除。
+若資源下載中斷，可執行 **Repair BabelDOC Local** 接續準備模型與字型，或重新執行安裝程式。安裝檔尚未取得程式碼簽章，Smart App Control 開啟的電腦仍可能封鎖原生元件，詳見故障排除。
 
 ### 從原始碼安裝
 
