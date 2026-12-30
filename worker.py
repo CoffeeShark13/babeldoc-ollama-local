@@ -39,12 +39,15 @@ def main():
         print("BabelDOC translation worker loaded successfully", flush=True)
         return
     from output_budget import DEFAULT_OUTPUT_LIMIT, OUTPUT_LIMITS, install_output_budget
+    from translation_guard import install_translation_guard
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--local-max-output-tokens", type=int, choices=OUTPUT_LIMITS, default=DEFAULT_OUTPUT_LIMIT)
+    parser.add_argument("--local-proofread", action="store_true")
     local_options, remaining = parser.parse_known_args()
     sys.argv = [sys.argv[0], *remaining]
     import babeldoc.main as cli
     install_output_budget(cli, local_options.local_max_output_tokens)
+    stats = install_translation_guard(cli, local_options.local_max_output_tokens, local_options.local_proofread)
     print(f"Translation output limit: {local_options.local_max_output_tokens} tokens", flush=True)
 
     def progress_handler_factory(config, show_log=False):
@@ -59,7 +62,15 @@ def main():
         return contextlib.nullcontext(), report
 
     cli.create_progress_handler = progress_handler_factory
-    cli.cli()
+    try:
+        cli.cli()
+    finally:
+        if stats and "--working-dir" in remaining:
+            work = Path(remaining[remaining.index("--working-dir") + 1])
+            try:
+                (work / "local-quality.json").write_text(json.dumps(stats), encoding="utf-8")
+            except OSError as exc:
+                print(f"Unable to save local translation report: {exc}", flush=True)
 
 
 if __name__ == "__main__":

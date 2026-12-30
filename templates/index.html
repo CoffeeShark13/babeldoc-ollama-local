@@ -4,88 +4,151 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="local-token" content="{{ token }}">
-  <title>BabelDOC｜本機 PDF 翻譯</title>
+  <title>BabelDOC Local｜PDF 翻譯工作台</title>
   <link rel="icon" href="/static/app-icon.ico" type="image/x-icon">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
+  {% macro icon(name, size=20) -%}
+    <svg width="{{ size }}" height="{{ size }}" class="icon" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>
+  {%- endmacro %}
   <header class="topbar">
-    <a class="brand" href="/" aria-label="BabelDOC 首頁"><span class="brand-icon">B<span>文</span></span><span>BabelDOC <small>LOCAL</small></span></a>
-    <span class="privacy">僅供本機使用</span>
+    <div class="wrap bar-inner">
+      <a class="brand" href="/" aria-label="BabelDOC 首頁"><span class="brand-mark">B<sub>文</sub></span>BabelDOC <span class="local">Local</span></a>
+      <div class="tools">
+        <button class="plain connection" id="connection" aria-label="Ollama 連線與位置"><span id="connection-dot" class="dot"></span><span id="connection-title">連線中</span>{{ icon('down',15) }}</button>
+        <span class="rule"></span>
+        <button type="button" class="plain update-open" id="update-open" aria-label="軟體更新">{{ icon('cloud',19) }}<span id="update-label">軟體更新</span><i id="update-dot" hidden></i></button>
+        <button type="button" class="square plain" id="theme" aria-label="切換深色模式" title="切換深色模式">{{ icon('moon') }}{{ icon('sun') }}</button>
+      </div>
+    </div>
   </header>
-  <main>
-    <section class="intro">
-      <div><p class="eyebrow">PDF TRANSLATION WORKSPACE</p><h1>跨越語言，保留知識的樣貌。</h1><p class="subtitle">用本機模型翻譯 PDF，保留公式、圖表與原有版面。</p></div>
-      <div class="engine-tag"><span class="status-dot" id="connection-dot"></span><div><strong id="connection-title">正在連線 Ollama</strong><small id="connection-detail">檢查本機模型</small></div></div>
-    </section>
+  <main class="wrap">
+    <div class="title-row">
+      <h1>PDF 翻譯工作台</h1>
+      <span class="local-note">{{ icon('shield',17) }}文件與譯文儲存在本機</span>
+    </div>
     <div class="workspace">
       <section class="panel setup" aria-labelledby="setup-title">
-        <div class="panel-heading"><h2 id="setup-title">翻譯設定</h2><span class="muted">PDF · 最大 100 MB</span></div>
+        <div class="heading"><h2 id="setup-title">{{ icon('sliders') }}翻譯設定</h2><button id="reset" type="button" class="plain text-button">{{ icon('reset',15) }}重設</button></div>
         <form id="translate-form">
           <label class="dropzone" id="dropzone" for="pdf-file">
-            <svg width="36" height="40" viewBox="0 0 36 40" fill="none" aria-hidden="true"><path d="M8 2h13l9 9v26H8z" stroke="currentColor" stroke-width="1.7"/><path d="M21 2v10h9M13 22h12M13 28h9" stroke="currentColor" stroke-width="1.7"/></svg>
-            <strong id="file-title">拖曳 PDF 到這裡</strong><span id="file-detail">或點擊選擇檔案</span>
-            <input id="pdf-file" name="file" type="file" accept="application/pdf,.pdf" required>
+            <span class="upload-mark">{{ icon('upload',26) }}</span>
+            <strong id="file-title">拖曳 PDF 到這裡，或<span>選擇檔案</span></strong>
+            <small>支援多份 PDF，每份最多 100 MB</small>
+            <input id="pdf-file" type="file" accept="application/pdf,.pdf" multiple aria-label="選擇一或多份 PDF">
           </label>
-          <label class="field" for="model">翻譯模型</label>
-          <div class="model-row"><select id="model" name="model" required aria-label="翻譯模型"><option value="">載入本機模型中…</option></select><button class="icon-button" type="button" id="refresh-models" title="重新連線" aria-label="重新連線">↻</button></div>
-          <div class="test-row"><span class="hint">模型在你的電腦上執行</span><button class="text-button" id="test-model" type="button">測試模型</button></div>
-          <p class="test-result" id="test-result" hidden role="status"></p>
-          <details class="ollama-location">
-            <summary>Ollama 連線與位置</summary>
-            <p class="hint">{{ '本工具專屬 Ollama' if ollama_details.mode == 'private' else '共用主機 Ollama' }} · {{ ollama_details.endpoint }}</p>
-            <p class="hint">執行檔<br>{{ ollama_details.executable or '從主機 PATH 偵測' }}</p>
-            <p class="hint">模型目錄（依環境設定）<br>{{ ollama_details.models }}</p>
-            {% if ollama_details.mode == 'shared' %}<p class="hint">若服務啟動後才變更 OLLAMA_MODELS，請重新啟動 Ollama，讓新設定生效。</p>{% endif %}
-          </details>
-          <label class="field" for="max-output-tokens">每次回覆的輸出上限</label>
-          <select name="max_output_tokens" id="max-output-tokens"><option value="2048">2,048 tokens</option><option value="4096">4,096 tokens</option><option value="8192">8,192 tokens</option><option value="10000">10,000 tokens</option><option value="16384">16,384 tokens</option><option value="50000" selected>50,000 tokens</option></select>
-          <p class="hint">翻譯專用模型使用 64K 上下文。短回覆仍會提早結束。</p>
-          <label class="field" for="reasoning">推理模式</label>
-          <select name="reasoning" id="reasoning"><option value="none" selected>關閉推理</option><option value="enabled">使用模型預設推理</option></select>
-          <p class="hint">Gemma 4 開啟推理曾在 50,000-token 測試中沒有輸出譯文，因此預設關閉。準確度仍需對照原文。</p>
-          <div class="two-cols">
-            <div><label class="field" for="lang-in">原文語言</label><select name="lang_in" id="lang-in"><option value="en">英文</option><option value="ja">日文</option><option value="zh-TW">繁體中文</option><option value="zh-CN">簡體中文</option><option value="ko">韓文</option><option value="de">德文</option><option value="fr">法文</option><option value="es">西班牙文</option></select></div>
-            <div><label class="field" for="lang-out">翻譯成</label><select name="lang_out" id="lang-out"><option value="zh-TW">繁體中文</option><option value="zh-CN">簡體中文</option><option value="en">英文</option><option value="ja">日文</option><option value="ko">韓文</option><option value="de">德文</option><option value="fr">法文</option><option value="es">西班牙文</option></select></div>
+          <div id="selection" hidden>
+            <div class="selection-title"><strong id="file-count"></strong><button class="plain text-button" id="clear-files" type="button">清空</button></div>
+            <ul id="file-list" class="file-list"></ul>
           </div>
-          <label class="field" for="pages">翻譯頁碼 <span class="optional">選填</span></label>
-          <input name="pages" id="pages" type="text" placeholder="全部頁面，或輸入 1-3、1,3,5-8" maxlength="150" autocomplete="off">
-          <p class="hint">建議先試翻 1–3 頁，確認用詞與排版。</p>
-          <fieldset><legend>雙語對照方式</legend><div class="layout-options"><label><input type="radio" name="layout" value="side-by-side" checked><span class="layout-art">EN <i></i> 中</span><strong>左右並排</strong></label><label><input type="radio" name="layout" value="alternating"><span class="layout-art alternating">EN <i></i> 中</span><strong>交替頁面</strong></label></div></fieldset>
-          <button type="submit" id="start" class="primary" disabled>開始翻譯</button>
+          <div class="languages">
+            {% set languages = [('en','英文'), ('zh-TW','繁體中文'), ('zh-CN','簡體中文'), ('ja','日文'), ('ko','韓文'), ('de','德文'), ('fr','法文'), ('es','西班牙文')] %}
+            {% for side, title, default in [('in','原文語言','en'), ('out','翻譯成','zh-TW')] %}
+              {% if side == 'out' %}<button class="plain square" type="button" id="swap" title="交換語言" aria-label="交換語言">{{ icon('swap',19) }}</button>{% endif %}
+              <div><label for="lang-{{ side }}">{{ title }}</label><select id="lang-{{ side }}" name="lang_{{ side }}">{% for code, name in languages %}<option value="{{ code }}" {% if code == default %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+            {% endfor %}
+          </div>
+          <div class="field">
+            <div class="row"><label for="model">翻譯模型</label><button class="plain text-button" id="test-model" type="button" disabled>{{ icon('activity',15) }}測試模型</button></div>
+            <div class="model-row"><select id="model" name="model" required><option value="">載入本機模型中…</option></select><button class="square secondary" type="button" id="refresh-models" title="重新連線" aria-label="重新連線">{{ icon('refresh',17) }}</button></div>
+            <p class="hint" id="test-result" hidden role="status"></p>
+          </div>
+          <fieldset class="field"><legend>雙語對照方式</legend>
+            <div class="layout-options">
+              <label><input type="radio" name="layout" value="side-by-side" checked>{{ icon('columns',17) }}左右並排</label>
+              <label><input type="radio" name="layout" value="alternating">{{ icon('pages',17) }}交替頁面</label>
+            </div>
+          </fieldset>
+          <div class="field"><label for="pages">翻譯頁碼 <small>選填</small></label><input name="pages" id="pages" type="text" placeholder="全部頁面，或輸入 1-3、5、7-9" maxlength="150" autocomplete="off"></div>
+          <label class="switch-row field"><span><strong>{{ icon('spark',17) }}譯文校對</strong><small>用同一模型比對原文與初譯，需較長時間。</small></span><input class="switch" role="switch" type="checkbox" name="proofread" value="true" id="proofread"></label>
+          <details id="advanced" class="field"><summary>{{ icon('tune',16) }}進階設定{{ icon('down',16) }}</summary>
+            <div class="advanced-body">
+              <label for="max-output-tokens">每次回覆的輸出上限</label>
+              <select name="max_output_tokens" id="max-output-tokens">{% for limit in [2048,4096,8192,10000,16384,50000] %}<option value="{{ limit }}" {% if limit == 50000 %}selected{% endif %}>{{ '{:,}'.format(limit) }} tokens</option>{% endfor %}</select>
+              <p class="hint">實際上限依模型上下文與輸入長度調整。過長的內容會拆分處理。</p>
+              <label for="reasoning">初譯推理模式</label>
+              <select name="reasoning" id="reasoning"><option value="none" selected>關閉推理（建議）</option><option value="enabled">使用模型預設推理</option></select>
+              <p class="hint">推理會占用回覆額度，可能讓譯文不完整。校對會另外發送請求。</p>
+            </div>
+          </details>
           <p class="error" id="form-error" hidden role="alert"></p>
+          <button type="submit" id="start" class="primary" disabled>{{ icon('arrow',19) }}<span id="start-label">開始翻譯</span></button>
         </form>
-        <div class="local-note"><span aria-hidden="true">▣</span><p>文件與譯文儲存在本機。首次使用需下載字型與版面模型，翻譯文字交由本機 Ollama 處理。</p></div>
       </section>
       <div class="results-column">
-        <section class="panel result-panel" aria-labelledby="result-title">
-          <div class="panel-heading"><h2 id="result-title">翻譯工作區</h2><span class="pill" id="job-badge">準備就緒</span></div>
-          <div id="empty-state" class="empty-state"><div class="pages-illustration" aria-hidden="true"><div class="sheet sheet-back"><span></span><span></span><span></span></div><div class="sheet sheet-front"><b>文</b><span></span><span></span></div></div><h3>你的下一份閱讀，從這裡開始。</h3><p>上傳 PDF 並選擇模型，完成後即可在這裡<br>預覽雙語對照與下載中文譯文。</p><div class="feature-tags"><span>公式保留</span><span>雙語對照</span><span>本機翻譯</span></div></div>
-          <div id="job-state" hidden>
-            <div class="job-summary"><div><h3 id="job-filename"></h3><p id="job-meta" class="hint"></p></div><button id="cancel" type="button" class="secondary" hidden>停止翻譯</button></div>
-            <div class="progress-label"><strong id="job-stage">準備中</strong><span id="job-percent">0%</span></div>
-            <progress id="progress" max="100" value="0" aria-label="翻譯進度"></progress><p id="job-message" class="job-message" role="status" aria-live="polite"></p>
-            <div id="downloads" class="downloads"></div>
-            <div id="preview-area" hidden><div class="preview-toolbar"><label for="preview-select">文件預覽</label><select id="preview-select" aria-label="預覽文件"></select></div><div class="pdf-viewer"><div class="page-controls"><button id="previous-page" type="button" class="secondary" aria-label="上一頁">上一頁</button><span id="preview-page" aria-live="polite"></span><button id="next-page" type="button" class="secondary" aria-label="下一頁">下一頁</button></div><div class="page-image"><img id="pdf-preview" alt="翻譯文件頁面預覽"></div><p id="preview-error" class="error" hidden role="alert">無法載入預覽，請使用上方按鈕下載 PDF。</p></div></div>
-            <details id="log-details"><summary>執行記錄</summary><pre id="job-logs"></pre></details>
+        <section class="panel queue-panel" aria-labelledby="queue-title">
+          <div class="heading"><h2 id="queue-title">{{ icon('queue',21) }}翻譯佇列 <span class="count" id="queue-count">0</span></h2><span class="muted" id="queue-caption">依加入順序逐份翻譯</span></div>
+          <div id="empty-state" class="empty-state">
+            <img src="/static/reading.svg" alt="" width="276" height="158">
+            <h3>準備好翻譯你的文件了</h3>
+            <p>選擇一份或多份 PDF，開始後可在這裡查看進度。</p>
           </div>
+          <div id="current" hidden>
+            <div class="current-title"><div class="pdf-icon">PDF</div><div class="flex-text"><h3 id="job-filename"></h3><p class="muted" id="job-meta"></p></div><span class="pill" id="job-badge"></span></div>
+            <div id="progress-area">
+              <div class="progress-label"><strong id="job-stage"></strong><span id="job-percent"></span></div>
+              <progress id="progress" max="100" value="0" aria-label="翻譯進度"></progress>
+            </div>
+            <p id="job-message" role="status"></p>
+            <div class="current-actions"><button class="plain text-button" id="job-detail" type="button">{{ icon('details',16) }}工作詳情</button><button class="secondary danger" id="cancel" type="button" hidden>停止翻譯</button><button class="primary compact" id="open-preview" type="button" hidden>{{ icon('book',17) }}預覽與下載</button></div>
+          </div>
+          <div id="queue-list" aria-live="polite"></div>
         </section>
         <section class="panel history-panel" aria-labelledby="history-title">
-          <div class="panel-heading"><h2 id="history-title">最近翻譯</h2><span class="muted">儲存在這台電腦</span></div>
-          <div id="history"><p class="history-empty">完成的文件會顯示在這裡。</p></div>
-          <nav id="history-pagination" class="history-pagination" aria-label="最近翻譯分頁" hidden>
-            <span id="history-total" class="muted"></span>
-            <div class="history-page-controls">
-              <button id="history-previous" type="button" class="secondary" aria-label="最近翻譯上一頁">上一頁</button>
-              <span id="history-page" aria-live="polite"></span>
-              <button id="history-next" type="button" class="secondary" aria-label="最近翻譯下一頁">下一頁</button>
-            </div>
+          <div class="heading"><h2 id="history-title">{{ icon('history',21) }}最近翻譯</h2><span id="history-total" class="muted">共 0 筆</span></div>
+          <div id="history"></div>
+          <div id="no-history" class="history-empty" hidden>{{ icon('folder',35) }}<p>尚無翻譯紀錄</p><small>完成的 PDF 可以在這裡再次預覽與下載。</small></div>
+          <nav id="history-pagination" aria-label="最近翻譯分頁" hidden>
+            <button id="history-previous" type="button" class="secondary" aria-label="最近翻譯上一頁">{{ icon('left',16) }}上一頁</button>
+            <span id="history-page" aria-live="polite"></span>
+            <button id="history-next" type="button" class="secondary" aria-label="最近翻譯下一頁">下一頁{{ icon('right',16) }}</button>
           </nav>
         </section>
       </div>
     </div>
-    <footer><span>BabelDOC + Ollama</span><span>翻譯與排版效果依原始文件而異，重要內容請對照原文確認。</span></footer>
+    <footer><span>BabelDOC Local <button class="plain text-button" id="version" type="button">v{{ version }}</button></span><span>翻譯與排版效果依文件而異，重要內容請對照原文確認。</span></footer>
   </main>
+  {% macro dialog_title(title, id) -%}
+    <div class="heading dialog-title"><h2 id="{{ id }}">{{ title }}</h2><button type="button" class="plain square close" aria-label="關閉">{{ icon('close') }}</button></div>
+  {%- endmacro %}
+  <dialog id="detail" aria-labelledby="detail-title">
+    {{ dialog_title('工作詳情', 'detail-title') }}
+    <div class="dialog-body">
+      <div class="row"><h3 id="detail-file"></h3><span class="pill" id="detail-badge"></span></div>
+      <p id="detail-meta" class="hint"></p><p id="detail-message"></p>
+      <div id="downloads"></div>
+      <div id="preview-area" hidden>
+        <div class="preview-toolbar"><select id="preview-select" aria-label="預覽文件"></select>
+          <div class="page-controls"><button id="previous-page" type="button" class="secondary square" aria-label="上一頁">{{ icon('left',16) }}</button><span id="preview-page" aria-live="polite"></span><button id="next-page" type="button" class="secondary square" aria-label="下一頁">{{ icon('right',16) }}</button></div>
+          <button id="zoom" type="button" class="secondary square" title="切換原始大小" aria-label="切換原始大小">{{ icon('zoom',17) }}</button>
+        </div>
+        <div class="page-image"><img id="pdf-preview" alt="翻譯文件頁面預覽"></div><p id="preview-error" class="error" hidden role="alert">預覽載入失敗，請使用上方按鈕下載 PDF。</p>
+      </div>
+      <details id="log-details"><summary>{{ icon('details',17) }}執行記錄{{ icon('down',16) }}</summary><pre id="job-logs"></pre></details>
+    </div>
+  </dialog>
+  <dialog id="ollama-info" aria-labelledby="ollama-title">
+    {{ dialog_title('Ollama 連線與位置','ollama-title') }}
+    <div class="dialog-body"><h3 id="connection-detail"></h3><dl>
+      <dt>使用模式</dt><dd>{{ '本工具專屬 Ollama' if ollama_details.mode == 'private' else '共用主機 Ollama' }}</dd>
+      <dt>本機端點</dt><dd>{{ ollama_details.endpoint }}</dd><dt>執行檔</dt><dd>{{ ollama_details.executable or '從主機 PATH 偵測' }}</dd>
+      <dt>模型目錄（依環境設定）</dt><dd>{{ ollama_details.models }}</dd>
+    </dl><p class="hint">若服務以不同的環境設定啟動，實際模型目錄可能不同。首次使用需連網下載字型與版面模型。</p>
+    <button id="reconnect" class="secondary" type="button">{{ icon('refresh',16) }}重新連線</button></div>
+  </dialog>
+  <dialog id="updates" aria-labelledby="update-title">
+    {{ dialog_title('軟體更新','update-title') }}
+    <div class="dialog-body"><h3>BabelDOC Local <span class="muted">v{{ version }}</span></h3>
+      <p id="update-status" role="status"></p><progress id="update-progress" max="100" hidden></progress>
+      <p id="update-notice" class="hint"></p>
+      <label class="switch-row"><span><strong>自動檢查新版本</strong><small>每天首次開啟時連線到 GitHub，經你確認才會下載。</small></span><input id="auto-update" class="switch" type="checkbox" role="switch"></label>
+      <p class="error" id="update-error" role="alert" hidden></p>
+      <div class="dialog-actions"><a href="https://github.com/CoffeeShark13/babeldoc-ollama-local/releases/latest" target="_blank" rel="noreferrer" class="text-button">版本說明 {{ icon('external',15) }}</a>
+      <button class="secondary" id="update-check" type="button">檢查更新</button><button class="primary compact" id="update-install" type="button" hidden>下載並開啟安裝精靈</button></div>
+    </div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
 </body>
 </html>

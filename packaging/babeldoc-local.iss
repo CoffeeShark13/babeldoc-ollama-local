@@ -5,8 +5,8 @@
 [Setup]
 AppId={{ACF029E4-86CB-49FB-BBC2-BEA2437E900A}
 AppName=BabelDOC Local
-AppVersion=1.0.0
-VersionInfoVersion=1.0.0.0
+AppVersion=1.1.0
+VersionInfoVersion=1.1.0.0
 AppPublisher=CoffeeShark13
 AppPublisherURL=https://github.com/CoffeeShark13/babeldoc-ollama-local
 DefaultDirName={localappdata}\Programs\BabelDOC Local
@@ -60,7 +60,7 @@ english.KeepOllama=This tool installed Ollama. Also uninstall Ollama?%n%nChoose 
 ; pip's generated console wrappers and direct URL metadata may contain build-machine paths.
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Excludes: "\python\Lib\site-packages\bin\*,direct_url.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#VcRedist}"; DestName: "vc_redist.x64.exe"; Flags: dontcopy
-Source: "{tmp}\babeldoc-ollama.zip"; DestDir: "{app}\ollama"; Flags: external extractarchive recursesubdirs ignoreversion; Check: UsePrivateOllama
+Source: "{tmp}\babeldoc-ollama.zip"; DestDir: "{app}\ollama"; Flags: external extractarchive recursesubdirs ignoreversion; Check: InstallPrivateOllama
 
 [Icons]
 Name: "{group}\BabelDOC Local"; Filename: "{app}\BabelDOC Local.exe"; WorkingDir: "{app}"
@@ -96,10 +96,16 @@ var
   SharedOllamaOwned: Boolean;
   RemoveSharedOllama: Boolean;
   SharedUninstaller: String;
+  ReuseRuntime: Boolean;
 
 function UsePrivateOllama(): Boolean;
 begin
   Result := OllamaPage.SelectedValueIndex = 1;
+end;
+
+function InstallPrivateOllama(): Boolean;
+begin
+  Result := UsePrivateOllama() and not ReuseRuntime;
 end;
 
 function FindExistingOllama(): String;
@@ -158,16 +164,23 @@ end;
 procedure InitializeWizard();
 var
   Location: TNewStaticText;
+  PreviousMode, PreviousConfig, PreviousExecutable: String;
 begin
   WizardForm.WelcomeLabel2.Caption := CustomMessage('WelcomeLabel2');
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
   DownloadPage.ShowBaseNameInsteadOfUrl := True;
   ExistingOllama := FindExistingOllama();
+  PreviousConfig := AddBackslash(WizardDirValue()) + 'ollama.ini';
+  PreviousMode := GetIniString('Ollama', 'Mode', 'shared', PreviousConfig);
+  PreviousExecutable := GetIniString('Ollama', 'Executable', '', PreviousConfig);
+  if (PreviousMode = 'shared') and FileExists(PreviousExecutable) then
+    ExistingOllama := PreviousExecutable;
   OllamaPage := CreateInputOptionPage(wpLicense, CustomMessage('OllamaPage'), CustomMessage('OllamaDescription'), '', True, False);
   OllamaPage.Add(CustomMessage('SharedOllama'));
   OllamaPage.Add(CustomMessage('PrivateOllama'));
   OllamaPage.SelectedValueIndex := 0;
-  if ExpandConstant('{param:OLLAMAMODE|shared}') = 'private' then
+  if (ExpandConstant('{param:OLLAMAMODE|}') = 'private') or
+     ((ExpandConstant('{param:OLLAMAMODE|}') = '') and (PreviousMode = 'private')) then
     OllamaPage.SelectedValueIndex := 1;
   Location := TNewStaticText.Create(WizardForm);
   Location.Parent := OllamaPage.Surface;
@@ -206,9 +219,19 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
-  Archive: String;
+  Archive, Config, Mode: String;
 begin
   Result := '';
+  Config := ExpandConstant('{app}\ollama.ini');
+  Mode := GetIniString('Ollama', 'Mode', '', Config);
+  { In-app upgrades reuse the already prepared runtime. An ordinary launch
+    of the installer remains available to repair or replace the environment. }
+  ReuseRuntime := (ExpandConstant('{param:UPDATE|0}') = '1') and
+    FileExists(ExpandConstant('{app}\installed.mode')) and
+    FileExists(AddBackslash(AppDataDirectory('')) + 'installation-ready.json') and
+    ((UsePrivateOllama() and (Mode = 'private') and FileExists(ExpandConstant('{app}\ollama\ollama.exe'))) or
+     (not UsePrivateOllama() and (Mode = 'shared') and FileExists(ExistingOllama) and
+      (CompareText(GetIniString('Ollama', 'Executable', '', Config), ExistingOllama) = 0)));
   SharedOllamaOwned := (ExistingOllama <> '') and
     (GetIniString('Ollama', 'InstalledByBabelDOC', '0', ExpandConstant('{app}\ollama.ini')) = '1') and
     (CompareText(GetIniString('Ollama', 'Executable', '', ExpandConstant('{app}\ollama.ini')), ExistingOllama) = 0);
@@ -234,6 +257,7 @@ begin
       Exit;
     end;
   end;
+  if ReuseRuntime then Exit;
   if not UsePrivateOllama() then begin
     if ExistingOllama <> '' then Exit;
     DownloadPage.Clear;
@@ -293,6 +317,14 @@ var
   Mode, Executable, Owned: String;
 begin
   if CurStep = ssPostInstall then begin
+    if ReuseRuntime then begin
+      SetupReady := Exec(ExpandConstant('{app}\python\python.exe'),
+        '-B -X utf8 "' + ExpandConstant('{app}\worker.py') + '" --check-runtime',
+        ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+      if not SetupReady then
+        RaiseException('PDF runtime check failed. Open Repair BabelDOC Local from the Start menu.');
+      Exit;
+    end;
     Mode := 'private';
     Executable := '';
     Owned := '0';

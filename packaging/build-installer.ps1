@@ -42,7 +42,8 @@ Set-Content -LiteralPath (Join-Path $pythonDir 'python313._pth') -Encoding Ascii
 )
 
 $projectFiles = @(
-    'LICENSE', 'README.md', 'CREDITS.md', 'requirements.txt', 'requirements.lock.txt',
+    'LICENSE', 'README.md', 'README.en.md', 'CREDITS.md', 'requirements.txt', 'requirements.lock.txt',
+    'updates.py', 'translation_guard.py', 'VALIDATION.md',
     'app.py', 'app_paths.py', 'launcher.py', 'model_profile.py', 'output_budget.py',
     'quality.py', 'windows_job.py', 'worker.py', 'start.cmd', 'stop.cmd', 'repair.cmd', 'installer_runtime.py',
     'modelfiles', 'static', 'templates', 'packaging', 'docs'

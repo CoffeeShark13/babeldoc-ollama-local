@@ -39,7 +39,7 @@ def protect_launcher_process_tree():
     if not job:
         raise ctypes.WinError(ctypes.get_last_error())
     limits = ExtendedLimits()
-    # BREAKAWAY_OK is used only for the helper that opens the user's browser.
+    # Both the browser helper and the verified update wizard outlive the GUI.
     limits.basic.flags = 0x2000 | 0x0800  # KILL_ON_JOB_CLOSE | BREAKAWAY_OK
     if not kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)) or not (
         kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess())

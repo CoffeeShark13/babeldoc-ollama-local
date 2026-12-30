@@ -23,7 +23,9 @@ class LocalGuiTests(unittest.TestCase):
         self.model_patch = patch.object(gui, "local_models", return_value=[{"name": "gemma4:12b"}])
         self.request_patch = patch.object(gui, "ollama_request", return_value={})
         self.thread_patch = patch.object(gui.threading.Thread, "start")
-        for p in [self.data_patch,self.jobs_patch,self.process_patch,self.model_patch,self.request_patch,self.thread_patch]:
+        self.queue_patch = patch.object(gui, "QUEUE_RUNNING", False)
+        for p in [self.data_patch,self.jobs_patch,self.process_patch,self.model_patch,self.request_patch,
+                  self.thread_patch,self.queue_patch]:
             p.start()
             self.addCleanup(p.stop)
         self.addCleanup(self.storage.cleanup)
@@ -139,16 +141,132 @@ class LocalGuiTests(unittest.TestCase):
             encrypted=pdf.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256,owner_pw="owner-test",user_pw="user-test")
         self.assertEqual(self.submit(file=(io.BytesIO(encrypted),"locked.pdf")).status_code,400)
 
-    def test_accepts_pdf_and_prevents_concurrent_job(self):
-        response=self.submit()
-        self.assertEqual(response.status_code,202)
-        job=response.json
-        self.assertTrue((gui.DATA/job["id"]/"input.pdf").is_file())
-        self.assertEqual(job["filename"],"測試.pdf")
-        self.assertEqual(self.submit().status_code,409)
-        response=self.client.post(f"/api/jobs/{job['id']}/cancel",base_url=self.base,headers=self.headers)
-        self.assertEqual(response.json["status"],"cancelled")
-        self.assertEqual(self.submit(layout="alternating").status_code,202)
+    def test_queued_cancel_keeps_running_model_and_renumbers_waiting_jobs(self):
+        first = self.submit().json
+        self.assertTrue((gui.DATA / first["id"] / "input.pdf").is_file())
+        self.assertEqual(first["filename"], "測試.pdf")
+        gui.JOBS[first["id"]]["status"] = "running"
+        gui.PROCESSES[first["id"]] = process = Mock()
+        second = self.submit(layout="alternating").json
+        third = self.submit().json
+        self.assertEqual((second["queue_position"], third["queue_position"]), (1, 2))
+        gui.threading.Thread.start.assert_called_once()
+        before = self.get(f"/api/jobs?page=1&selected={third['id']}").json
+        self.assertEqual(before["active_job"]["id"], first["id"])
+        self.assertEqual([j["id"] for j in before["queue"]], [second["id"], third["id"]])
+        self.assertEqual(before["selected_job"]["queue_position"], 2)
+        self.assertNotIn("logs", before["queue"][0])
+        with patch.object(gui, "ollama_request") as unload:
+            response = self.client.post(f"/api/jobs/{second['id']}/cancel",
+                                        base_url=self.base, headers=self.headers)
+            self.assertEqual(response.json["status"], "cancelled")
+            unload.assert_not_called()
+            process.terminate.assert_not_called()
+        self.assertEqual(self.get(f"/api/jobs/{third['id']}").json["queue_position"], 1)
+        self.assertEqual(self.get("/api/jobs?page=1").json["active_job"]["id"], first["id"])
+
+    def test_stale_remove_waiting_action_cannot_kill_just_started_worker(self):
+        job = self.submit().json
+        gui.JOBS[job["id"]]["status"] = "running"
+        gui.PROCESSES[job["id"]] = process = Mock()
+        response = self.client.post(f"/api/jobs/{job['id']}/cancel", base_url=self.base,
+                                    headers=self.headers, json={"expected_status": "queued"})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(gui.JOBS[job["id"]]["status"], "running")
+        process.terminate.assert_not_called()
+
+    def test_finished_history_does_not_page_out_results_while_batch_is_pending(self):
+        completed = self.submit().json
+        gui.JOBS[completed["id"]]["status"] = "completed"
+        active = self.submit().json
+        gui.JOBS[active["id"]]["status"] = "running"
+        waiting = [self.submit().json for _ in range(6)]
+        data = self.get(f"/api/jobs?page=1&history=finished&selected={waiting[-1]['id']}").json
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(data["jobs"][0]["id"], completed["id"])
+        self.assertEqual(data["selected_job"]["queue_position"], 6)
+        self.assertEqual(data["active_job"]["id"], active["id"])
+        self.assertEqual(len(data["queue"]), 6)
+
+    def test_queue_resumes_in_order_after_restart_and_skips_interrupted_or_failed_jobs(self):
+        # Force ties to check that the persisted order does not depend on UUIDs.
+        with patch.object(gui, "now", return_value="2026-12-01T00:00:00+00:00"):
+            first, broken, removed, next_job, last = [self.submit().json for _ in range(5)]
+        gui.JOBS[first["id"]]["status"] = "running"
+        gui.persist(gui.JOBS[first["id"]])
+        (gui.DATA / broken["id"] / "input.pdf").unlink()
+        gui.JOBS[removed["id"]]["model"] = "removed-model"
+        gui.persist(gui.JOBS[removed["id"]])
+        gui.JOBS.clear()
+        gui.QUEUE_RUNNING = False
+        gui.threading.Thread.start.reset_mock()
+        gui.read_saved_jobs()
+        gui.threading.Thread.start.assert_called_once()
+        self.assertEqual(gui.JOBS[first["id"]]["status"], "interrupted")
+        self.assertEqual([j["id"] for j in self.get("/api/jobs?page=1").json["queue"]],
+                         [broken["id"], removed["id"], next_job["id"], last["id"]])
+        launched = []
+        def launch(args, cwd, **kwargs):
+            self.assertFalse(gui.PROCESSES)
+            launched.append(cwd.name)
+            if cwd.name == next_job["id"]:
+                raise OSError("simulated launch failure")
+            for kind in ("mono", "dual"):
+                (cwd / "output" / f"result.{kind}.pdf").write_bytes(self.pdf)
+            process = Mock(stdout=io.StringIO(""))
+            process.wait.return_value = 0
+            return process
+        with patch.object(gui.subprocess, "Popen", side_effect=launch):
+            gui.drain_queue()
+        self.assertEqual(launched, [next_job["id"], last["id"]])
+        for job in [broken, removed, next_job]:
+            self.assertEqual(gui.JOBS[job["id"]]["status"], "failed")
+        self.assertEqual(gui.JOBS[last["id"]]["status"], "completed")
+        self.assertFalse(gui.QUEUE_RUNNING)
+        self.assertFalse(gui.PROCESSES)
+        self.assertEqual(self.get("/api/jobs?page=1").json["queue"], [])
+        self.submit()
+        self.assertEqual(gui.threading.Thread.start.call_count, 2)
+
+    def test_queue_continues_only_after_cancelled_worker_is_unloaded(self):
+        first = self.submit().json
+        second = self.submit().json
+        events = []
+        def stop_then_report():
+            with patch.object(gui, "ollama_request", return_value={"done": True}) as unload:
+                response = self.client.post(f"/api/jobs/{first['id']}/cancel",
+                                            base_url=self.base, headers=self.headers)
+                self.assertTrue(response.json["model_unloaded"])
+                unload.assert_called_once()
+                events.append("unloaded")
+            yield '@@progress {"stage":"late","overall_progress":99}\n'
+        def launch(args, cwd, **kwargs):
+            events.append(cwd.name)
+            process = Mock()
+            process.poll.return_value = None
+            process.wait.return_value = 1
+            process.stdout = stop_then_report() if cwd.name == first["id"] else io.StringIO("")
+            return process
+        with patch.object(gui.subprocess, "Popen", side_effect=launch):
+            gui.drain_queue()
+        self.assertEqual(events, [first["id"], "unloaded", second["id"]])
+        self.assertEqual(gui.JOBS[first["id"]]["status"], "cancelled")
+        self.assertEqual(gui.JOBS[second["id"]]["status"], "failed")
+
+    def test_proofread_option_is_validated_and_applied_to_each_worker(self):
+        self.assertEqual(self.submit(proofread="bad").status_code, 400)
+        self.assertFalse(self.submit().json["proofread"])
+        self.assertTrue(self.submit(proofread="true").json["proofread"])
+        with patch.object(gui.subprocess, "Popen", side_effect=OSError("no worker")) as launch:
+            gui.drain_queue()
+        self.assertEqual(["--local-proofread" in call.args[0] for call in launch.call_args_list],
+                         [False, True])
+
+    def test_updates_prevent_queue_race(self):
+        with patch.dict(gui.app.config, {"UPDATE_IN_PROGRESS": True}):
+            self.assertEqual(self.submit().status_code, 409)
+            self.assertEqual(self.get("/api/jobs?page=1").json["queue"], [])
+            gui.threading.Thread.start.assert_not_called()
 
     def test_outputs_not_available_before_completion(self):
         job=self.submit().json
@@ -177,6 +295,7 @@ class LocalGuiTests(unittest.TestCase):
 
     def test_stop_reports_when_ollama_cannot_unload_model(self):
         job = self.submit().json
+        gui.JOBS[job["id"]]["status"] = "running"
         self.request_patch.stop()
         with patch.object(gui, "ollama_request", side_effect=httpx.ConnectError("Ollama unavailable")):
             response = self.client.post(f"/api/jobs/{job['id']}/cancel", base_url=self.base, headers=self.headers)

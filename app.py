@@ -28,6 +28,9 @@ from app_paths import ROOT, RUNTIME, OLLAMA_URL, ollama_details
 from quality import review_translation, completion_message
 from output_budget import DEFAULT_OUTPUT_LIMIT, parse_output_limit
 from model_profile import TRANSLATION_MODEL, CONTEXT_LENGTH
+from updates import register_updates
+
+APP_VERSION = "1.1.0"
 
 DATA = RUNTIME / "jobs"
 DATA.mkdir(parents=True, exist_ok=True)
@@ -39,6 +42,7 @@ JOBS: dict[str, dict] = {}
 PROCESSES: dict[str, subprocess.Popen] = {}
 LAST_CHECKPOINT: dict[str, float] = {}
 SHUTTING_DOWN = False
+QUEUE_RUNNING = False
 LANGUAGES = {
     "en": "English",
     "zh-TW": "Traditional Chinese (Taiwan)",
@@ -62,7 +66,12 @@ TEST_SENTENCES = {
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 app = Flask(__name__)
-app.config.update(MAX_CONTENT_LENGTH=100 * 1024 * 1024, MAX_FORM_MEMORY_SIZE=1024 * 1024)
+MAX_PDF_BYTES = 100 * 1024 * 1024
+# Leave room for multipart fields, then enforce the file limit independently.
+app.config.update(MAX_CONTENT_LENGTH=MAX_PDF_BYTES + 1024 * 1024, MAX_FORM_MEMORY_SIZE=1024 * 1024)
+register_updates(app, APP_VERSION, LOCK, lambda: bool(PROCESSES) or any(
+    job["status"] in {"queued", "running"} for job in JOBS.values()
+))
 
 
 def now():
@@ -126,20 +135,73 @@ def read_saved_jobs():
                 if saved["id"] == folder.name:
                     job = saved
                     break
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError, TypeError):
                 continue
-        if job is None:
+        if job is None or not isinstance(job.get("created"), str):
             continue
         try:
-            if job["status"] in {"queued", "running"}:
-                job.update(status="interrupted", message="上次關閉時翻譯尚未完成，請重新上傳。")
+            if job["status"] == "queued" and not isinstance(job.get("queue_sequence"), int):
+                job["queue_sequence"] = 0  # Old checkpoints used only creation time.
+            if job["status"] == "running":
+                job.update(status="interrupted", stage="已中斷", finished=now(),
+                           message="上次關閉時翻譯尚未完成，請重新上傳。")
                 persist(job)
             if job["status"] == "completed" and "quality" not in job:
                 job["quality"] = review_translation(folder)
                 job["message"] = completion_message(job["quality"])
             JOBS[job["id"]] = job
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError):
             continue
+    with LOCK:
+        start_queue()
+
+
+def waiting_jobs():
+    # Persist the order separately from wall time, which may jump between uploads.
+    return sorted((j for j in JOBS.values() if j["status"] == "queued"),
+                  key=lambda j: (j.get("queue_sequence", 0), j["created"], j["id"]))
+
+
+def start_queue():
+    """Called under LOCK. One consumer owns dispatch, including worker teardown."""
+    global QUEUE_RUNNING
+    if SHUTTING_DOWN or QUEUE_RUNNING or not waiting_jobs():
+        return
+    QUEUE_RUNNING = True
+    try:
+        threading.Thread(target=drain_queue, name="pdf-queue", daemon=True).start()
+    except RuntimeError:
+        QUEUE_RUNNING = False
+        raise
+
+
+def drain_queue():
+    global QUEUE_RUNNING
+    while True:
+        with LOCK:
+            waiting = waiting_jobs()
+            if SHUTTING_DOWN or not waiting:
+                # A concurrent upload either sees a live consumer or starts one.
+                QUEUE_RUNNING = False
+                return
+            job = waiting[0]
+        try:
+            # A queued model may have been removed or replaced since upload.
+            # Recheck the local-only policy on dispatch, including after restart.
+            if not (DATA / job["id"] / "input.pdf").is_file():
+                raise FileNotFoundError("找不到原始 PDF，請重新上傳。")
+            verified_model(job["model"])
+            run_job(job["id"])
+        except Exception as exc:
+            with LOCK:
+                if job["status"] in {"queued", "running"}:
+                    message = exc.description if isinstance(exc, HTTPException) else str(exc)
+                    job.update(status="failed", stage="翻譯未完成", finished=now(),
+                               message=f"無法執行這份翻譯：{message}")
+                    try:
+                        persist(job)
+                    except OSError:
+                        app.logger.exception("Could not save failed job %s", job["id"])
 
 
 @app.before_request
@@ -219,12 +281,12 @@ def verified_model(name):
 
 @app.get("/")
 def index():
-    return render_template("index.html", token=TOKEN, ollama_details=ollama_details())
+    return render_template("index.html", token=TOKEN, version=APP_VERSION, ollama_details=ollama_details())
 
 
 @app.get("/api/health")
 def health():
-    return jsonify(app="babeldoc-local", version="1.0.0", engine=importlib.metadata.version("BabelDOC"))
+    return jsonify(app="babeldoc-local", version=APP_VERSION, engine=importlib.metadata.version("BabelDOC"))
 
 
 @app.get("/api/models")
@@ -260,9 +322,19 @@ def test_model():
 @app.get("/api/jobs")
 def jobs():
     with LOCK:
-        history = sorted(JOBS.values(), key=lambda j: j["created"], reverse=True)
+        waiting = {j["id"]: dict(j, queue_position=i) for i, j in enumerate(waiting_jobs(), 1)}
+        history = sorted((waiting.get(j["id"], j) for j in JOBS.values()),
+                         key=lambda j: j["created"], reverse=True)
+        active_job = next((j for j in history if j["status"] == "running"), None)
+        selected_id = request.args.get("selected")
+        queue = [{key: value for key, value in j.items() if key not in {"logs", "outputs"}}
+                 for j in waiting.values()]
+        current = dict(queue=queue, active_job=active_job,
+                       selected_job=waiting.get(selected_id, JOBS.get(selected_id)))
         if "page" not in request.args:
-            return jsonify(jobs=history[:30])
+            return jsonify(jobs=history[:30], **current)
+        if request.args.get("history") == "finished":
+            history = [job for job in history if job["status"] not in {"queued", "running"}]
         page = request.args.get("page", type=int)
         if page is None or page < 1:
             abort(400, "紀錄頁碼必須是大於零的整數。")
@@ -271,10 +343,8 @@ def jobs():
         pages = max(1, (total + page_size - 1) // page_size)
         page = min(page, pages)
         offset = (page - 1) * page_size
-        active_job = next((job for job in history if job["status"] in {"queued", "running"}), None)
         return jsonify(jobs=history[offset:offset + page_size], page=page, pages=pages,
-                       page_size=page_size, total=total, active_job=active_job,
-                       selected_job=JOBS.get(request.args.get("selected")))
+                       page_size=page_size, total=total, **current)
 
 
 def validate_pages(value, page_count):
@@ -291,7 +361,6 @@ def validate_pages(value, page_count):
 
 @app.post("/api/jobs")
 def create_job():
-    global SHUTTING_DOWN
     upload = request.files.get("file")
     if not upload or not upload.filename or not upload.filename.lower().endswith(".pdf"):
         abort(400, "請選擇 PDF 檔案。")
@@ -309,11 +378,16 @@ def create_job():
     reasoning = request.form.get("reasoning", "none")
     if reasoning not in {"none", "enabled"}:
         abort(400, "不支援的推理模式。")
+    proofread = request.form.get("proofread", "false")
+    if proofread not in {"true", "false"}:
+        abort(400, "不支援的校對模式。")
     if lang_in not in LANGUAGES or lang_out not in LANGUAGES:
         abort(400, "不支援的語言。")
     if layout not in {"side-by-side", "alternating"}:
         abort(400, "不支援的對照方式。")
-    data = upload.read()
+    data = upload.read(MAX_PDF_BYTES + 1)
+    if len(data) > MAX_PDF_BYTES:
+        abort(413)
     if not data.startswith(b"%PDF-"):
         abort(400, "檔案內容不是有效的 PDF。")
     try:
@@ -329,8 +403,10 @@ def create_job():
     with LOCK:
         if SHUTTING_DOWN:
             abort(503, "服務正在關閉。")
-        if any(j["status"] in {"queued", "running"} for j in JOBS.values()):
-            abort(409, "目前有文件正在翻譯，請完成或停止後再試。")
+        if app.config.get("UPDATE_IN_PROGRESS"):
+            abort(409, "正在下載或安裝更新，請稍後再加入文件。")
+        waiting = waiting_jobs()
+        sequence = waiting[-1].get("queue_sequence", 0) + 1 if waiting else 1
         job_id = uuid.uuid4().hex
         folder = DATA / job_id
         folder.mkdir()
@@ -339,25 +415,25 @@ def create_job():
             "id": job_id, "filename": Path(upload.filename.replace("\\", "/")).name[:180],
             "model": model, "lang_in": lang_in, "lang_out": lang_out, "layout": layout,
             "max_output_tokens": max_output_tokens,
-            "reasoning": reasoning,
+            "reasoning": reasoning, "proofread": proofread == "true", "queue_sequence": sequence,
             "pages": pages, "page_count": page_count, "created": now(), "status": "queued",
-            "progress": 0, "stage": "準備中", "message": "準備 PDF 與翻譯資源。首次使用可能需要下載字型與版面模型。",
+            "progress": 0, "stage": "排隊中", "message": "已加入佇列，輪到這份文件時會自動開始翻譯。",
             "outputs": [], "logs": [],
         }
-        JOBS[job_id] = job
         persist(job)
-        threading.Thread(target=run_job, args=(job_id,), daemon=True).start()
-        return jsonify(job), 202
+        JOBS[job_id] = job
+        start_queue()
+        return jsonify(dict(job, queue_position=len(waiting) + 1)), 202
 
 
 def run_job(job_id):
     folder = DATA / job_id
     output = folder / "output"
-    output.mkdir(exist_ok=True)
     with LOCK:
         job = JOBS[job_id]
-        if job["status"] == "cancelled":
+        if SHUTTING_DOWN or job["status"] != "queued":
             return
+        output.mkdir(exist_ok=True)
         args = [sys.executable, "-B", "-X", "utf8", "-X", "faulthandler", "-u", str(ROOT / "worker.py"),
                 "--local-max-output-tokens", str(job.get("max_output_tokens", DEFAULT_OUTPUT_LIMIT)),
                 "--files", str(folder / "input.pdf"), "--output", str(output),
@@ -369,6 +445,8 @@ def run_job(job_id):
                 "--custom-system-prompt", translation_prompt(job["lang_in"], job["lang_out"])]
         if job.get("reasoning", "none") == "none":
             args += ["--openai-reasoning", "none"]
+        if job.get("proofread"):
+            args.append("--local-proofread")
         if job["pages"]:
             args += ["--pages", job["pages"], "--only-include-translated-page"]
         if job["layout"] == "alternating":
@@ -379,17 +457,17 @@ def run_job(job_id):
             if key.startswith("OPENAI_") or key.startswith("BABELDOC_"):
                 env.pop(key)
         env.update(PYTHONUTF8="1", NO_PROXY="127.0.0.1,localhost,::1", OLLAMA_NO_CLOUD="1")
+        job.update(status="running", stage="載入資源", message="正在解析 PDF 並載入本機模型。")
+        persist(job)
         try:
             process = subprocess.Popen(args, cwd=folder, env=env, stdout=subprocess.PIPE,
                                        stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except OSError as exc:
-            job.update(status="failed", message=f"無法啟動翻譯：{exc}")
+            job.update(status="failed", stage="翻譯未完成", finished=now(), message=f"無法啟動翻譯：{exc}")
             persist(job)
             return
         PROCESSES[job_id] = process
-        job.update(status="running", stage="載入資源", message="正在解析 PDF 並載入本機模型。")
-        persist(job)
     tail = deque(maxlen=80)
     try:
         with (folder / "translation.log").open("w", encoding="utf-8") as logfile:
@@ -438,9 +516,10 @@ def run_job(job_id):
     except Exception as exc:
         if process.poll() is None:
             process.terminate()
+            process.wait()
         with LOCK:
             if job["status"] != "cancelled":
-                job.update(status="failed", message=f"翻譯執行失敗：{exc}")
+                job.update(status="failed", stage="翻譯未完成", finished=now(), message=f"翻譯執行失敗：{exc}")
             persist(job)
     finally:
         process.stdout.close()
@@ -453,21 +532,31 @@ def get_job(job_id):
     with LOCK:
         if job_id not in JOBS:
             abort(404, "找不到這筆翻譯。")
-        return jsonify(JOBS[job_id])
+        job = JOBS[job_id]
+        if job["status"] == "queued":
+            return jsonify(dict(job, queue_position=waiting_jobs().index(job) + 1))
+        return jsonify(job)
 
 
 @app.post("/api/jobs/<job_id>/cancel")
 def cancel_job(job_id):
+    expected = request.get_json(silent=True)
     with LOCK:
         job = JOBS.get(job_id)
         if not job:
             abort(404, "找不到這筆翻譯。")
-        if job["status"] in {"queued", "running"}:
+        if isinstance(expected, dict) and expected.get("expected_status") == "queued" and job["status"] == "running":
+            abort(409, "這份文件已開始翻譯。若要中止，請按「停止翻譯」。")
+        if job["status"] == "queued":
+            job.update(status="cancelled", stage="已取消", finished=now(),
+                       message="已從佇列移除，原始 PDF 保留在本機。")
+            persist(job)
+        elif job["status"] == "running":
             process = PROCESSES.get(job_id)
             if process and process.poll() is None:
                 process.terminate()
                 process.wait(timeout=10)
-            job.update(status="cancelled", stage="已停止", message="已停止翻譯。原始 PDF 保留在本機。")
+            job.update(status="cancelled", stage="已停止", finished=now(), message="已停止翻譯。原始 PDF 保留在本機。")
             try:
                 result = ollama_request("POST", "/api/generate", timeout=20,
                                         json={"model": job["model"], "keep_alive": 0, "stream": False})
@@ -528,5 +617,5 @@ def stop_workers():
 if __name__ == "__main__":
     read_saved_jobs()
     print(f"BabelDOC Local: http://{HOST}:{PORT}", flush=True)
-    serve(app, host=HOST, port=PORT, threads=8, max_request_body_size=100 * 1024 * 1024,
+    serve(app, host=HOST, port=PORT, threads=8, max_request_body_size=app.config["MAX_CONTENT_LENGTH"],
           clear_untrusted_proxy_headers=True)

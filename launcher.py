@@ -173,6 +173,19 @@ def stop():
                 or state["root"] != str(ROOT)):
             raise RuntimeError("Process identity changed; refusing to stop an unrelated process.")
         children = process.children(recursive=True)
+        current = psutil.Process()
+        if state.get("managed") and current in children:
+            # During an in-app upgrade, the detached installer and its --stop
+            # command (including conhost) still descend from the GUI. Exclude
+            # that branch without skipping the GUI or any translation workers.
+            for parent in current.parents():
+                if parent == process:
+                    break
+                if (parent.name().startswith("BabelDOC-update-")
+                        and Path(parent.cmdline()[0]).parent == RUNTIME / "updates"):
+                    detached = {parent, *parent.children(recursive=True)}
+                    children = [child for child in children if child not in detached]
+                    break
         # Older releases recorded the GUI PID without a Windows Job Object.
         if not state.get("managed"):
             for child in reversed(children):
